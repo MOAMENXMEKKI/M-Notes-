@@ -161,6 +161,14 @@ class MainActivity : ComponentActivity() {
                   },
                   onNavigationSoundChange = settingsViewModel::setNavigationSoundEnabled,
                   onDragAndDropChange = settingsViewModel::setDragAndDropEnabled,
+                  onExercisesHeaderImageChange = settingsViewModel::setExercisesHeaderImageKey,
+                  onSuppliesHeaderImageChange = settingsViewModel::setSuppliesHeaderImageKey,
+                  onHeaderCircleSizeChange = settingsViewModel::setHeaderCircleSizeDp,
+                  onTaskCircleSizeChange = settingsViewModel::setTaskCircleSizeDp,
+                  onTaskIconShapeChange = settingsViewModel::setTaskIconShape,
+                  onProgressRingColorChange = settingsViewModel::setProgressRingColor,
+                  onTaskFillLineStyleChange = settingsViewModel::setTaskFillLineStyle,
+                  onTaskFillLineColorChange = settingsViewModel::setTaskFillLineColor,
                   onBrowseStyleGroup = {
                     NavigationSoundPlayer.playNavigate(customization.navigationSoundEnabled)
                     showSettings = false
@@ -178,6 +186,7 @@ class MainActivity : ComponentActivity() {
                   exercises = exercises,
                   supplies = supplies,
                   noteViewModel = noteViewModel,
+                  settingsViewModel = settingsViewModel,
                   onOpenSettings = {
                     NavigationSoundPlayer.playNavigate(customization.navigationSoundEnabled)
                     showSettings = true
@@ -199,6 +208,7 @@ private fun MNotesHomeShell(
   exercises: List<ExerciseEntity>,
   supplies: List<SupplyEntity>,
   noteViewModel: DotMNoteViewModel,
+  settingsViewModel: AppSettingsViewModel,
   onOpenSettings: () -> Unit,
 ) {
   val pagerState = rememberPagerState(pageCount = { 2 })
@@ -342,11 +352,13 @@ private fun MNotesHomeShell(
             0 ->
               ExerciseShellPage(
                 exercises = exercises,
+                customization = customization,
                 strings = strings,
-                dragAndDropEnabled = customization.dragAndDropEnabled,
-                navigationSoundEnabled = customization.navigationSoundEnabled,
                 onToggleDone = noteViewModel::toggleExerciseDone,
-                onChangeCircleImage = noteViewModel::updateExerciseCircleImage,
+                onChangeCircleImageKey = noteViewModel::updateExerciseImageKey,
+                onChangeHeaderImageKey = settingsViewModel::setExercisesHeaderImageKey,
+                onChangeTaskCircleSize = settingsViewModel::setTaskCircleSizeDp,
+                onUpdateRepeatDays = noteViewModel::updateExerciseRepeatDays,
                 onEditExercise = { item ->
                   editingExercise = item
                   showExerciseDialog = true
@@ -360,11 +372,12 @@ private fun MNotesHomeShell(
             else ->
               SuppliesShellPage(
                 supplies = supplies,
+                customization = customization,
                 strings = strings,
-                dragAndDropEnabled = customization.dragAndDropEnabled,
-                navigationSoundEnabled = customization.navigationSoundEnabled,
                 onToggleArrived = noteViewModel::toggleSupplyArrived,
-                onChangeCircleImage = noteViewModel::updateSupplyCircleImage,
+                onChangeCircleImageKey = noteViewModel::updateSupplyImageKey,
+                onChangeHeaderImageKey = settingsViewModel::setSuppliesHeaderImageKey,
+                onChangeTaskCircleSize = settingsViewModel::setTaskCircleSizeDp,
                 onEditSupply = { item ->
                   editingSupply = item
                   showSupplyDialog = true
@@ -405,17 +418,18 @@ private fun MNotesHomeShell(
     val current = editingExercise
     ExerciseEditorDialog(
       existing = current,
+      language = customization.language,
       strings = strings,
+      iconShape = customization.taskIconShape,
       onDismiss = { showExerciseDialog = false },
-      onSave = { name, hour, minute, repeatDays, pickedUri, clearImage ->
+      onSave = { name, hour, minute, repeatDays, imageKey ->
         noteViewModel.saveExercise(
           existing = current,
           name = name,
           hour = hour,
           minute = minute,
           repeatDays = repeatDays,
-          pickedUri = pickedUri,
-          clearExistingImage = clearImage,
+          imageKey = imageKey,
         )
         showExerciseDialog = false
       },
@@ -437,15 +451,16 @@ private fun MNotesHomeShell(
     val current = editingSupply
     SupplyEditorDialog(
       existing = current,
+      language = customization.language,
       strings = strings,
+      iconShape = customization.taskIconShape,
       onDismiss = { showSupplyDialog = false },
-      onSave = { name, note, pickedUri, clearImage ->
+      onSave = { name, note, imageKey ->
         noteViewModel.saveSupply(
           existing = current,
           name = name,
           note = note,
-          pickedUri = pickedUri,
-          clearExistingImage = clearImage,
+          imageKey = imageKey,
         )
         showSupplyDialog = false
       },

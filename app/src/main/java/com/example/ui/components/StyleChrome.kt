@@ -1,39 +1,96 @@
 package com.example.ui.components
 
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.GenericShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AddAPhoto
+import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathMeasure
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import com.example.audio.NavigationSoundPlayer
+import com.example.data.preferences.ProgressColorOption
+import com.example.data.preferences.TaskFillLineStyle
+import com.example.data.preferences.TaskIconShape
 import com.example.ui.theme.LocalPulseExtended
 import com.example.ui.theme.StyleLayoutArchetype
 import java.io.File
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.roundToInt
+import kotlin.math.sin
+
+fun resolveProgressColor(option: ProgressColorOption, styleAccent: Color): Color =
+  when (option) {
+    ProgressColorOption.EMERALD_GREEN -> Color(0xFF2CE69B)
+    ProgressColorOption.STYLE_ACCENT -> styleAccent
+    ProgressColorOption.CHARTREUSE -> Color(0xFFC8FF3D)
+    ProgressColorOption.SKY_CYAN -> Color(0xFF38E8FF)
+    ProgressColorOption.SOLAR_GOLD -> Color(0xFFFFB830)
+    ProgressColorOption.CORAL -> Color(0xFFFF6B4A)
+    ProgressColorOption.ROSE_PINK -> Color(0xFFFF6EB4)
+  }
 
 @Composable
 fun StyleAtmosphereScaffoldBackground(
@@ -177,6 +234,250 @@ fun CircularArcGauge(
   }
 }
 
+private fun buildIrregularCirclePath(
+  width: Float,
+  height: Float,
+  inset: Float = 0f,
+): Path {
+  val cx = width / 2f
+  val cy = height / 2f
+  val baseR = (minOf(width, height) / 2f - inset).coerceAtLeast(1f) * 0.88f
+  val path = Path()
+  val steps = 72
+  for (i in 0..steps) {
+    // Start at top (-90 deg) so PathMeasure draws clockwise cleanly from the top
+    val angle = -PI / 2.0 + (2.0 * PI * i / steps)
+    val harmonic =
+      1.0 +
+        0.095 * cos(2.0 * angle - 0.55) +
+        0.060 * sin(3.0 * angle + 0.75) -
+        0.035 * cos(5.0 * angle + 0.25)
+    val r = (baseR * harmonic).toFloat()
+    val x = cx + r * cos(angle).toFloat()
+    val y = cy + r * sin(angle).toFloat()
+    if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+  }
+  path.close()
+  return path
+}
+
+private fun buildShapeContourPath(
+  shapeType: TaskIconShape,
+  width: Float,
+  height: Float,
+  inset: Float,
+): Path {
+  val path = Path()
+  val left = inset
+  val top = inset
+  val right = (width - inset).coerceAtLeast(left + 2f)
+  val bottom = (height - inset).coerceAtLeast(top + 2f)
+  val w = right - left
+  val h = bottom - top
+  when (shapeType) {
+    TaskIconShape.CIRCLE -> {
+      val cx = width / 2f
+      val cy = height / 2f
+      val r = (minOf(w, h) / 2f).coerceAtLeast(1f)
+      val steps = 72
+      for (i in 0..steps) {
+        val angle = -PI / 2.0 + (2.0 * PI * i / steps)
+        val x = cx + r * cos(angle).toFloat()
+        val y = cy + r * sin(angle).toFloat()
+        if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+      }
+      path.close()
+    }
+    TaskIconShape.IRREGULAR_CIRCLE -> return buildIrregularCirclePath(width, height, inset)
+    TaskIconShape.SQUIRCLE -> {
+      val cr = CornerRadius(minOf(w, h) * 0.28f)
+      path.addRoundRect(RoundRect(Rect(left, top, right, bottom), cr, cr, cr, cr))
+    }
+    TaskIconShape.LEAF -> {
+      val big = CornerRadius(minOf(w, h) * 0.48f)
+      val small = CornerRadius(minOf(w, h) * 0.14f)
+      path.addRoundRect(RoundRect(Rect(left, top, right, bottom), big, small, big, small))
+    }
+    TaskIconShape.ROUNDED_SQUARE -> {
+      val cr = CornerRadius(minOf(w, h) * 0.18f)
+      path.addRoundRect(RoundRect(Rect(left, top, right, bottom), cr, cr, cr, cr))
+    }
+  }
+  return path
+}
+
+val IrregularCircleShape: Shape =
+  GenericShape { size, _ ->
+    addPath(buildIrregularCirclePath(size.width, size.height, inset = 0f))
+  }
+
+fun resolveTaskIconShape(shapeType: TaskIconShape): Shape =
+  when (shapeType) {
+    TaskIconShape.CIRCLE -> CircleShape
+    TaskIconShape.IRREGULAR_CIRCLE -> IrregularCircleShape
+    TaskIconShape.SQUIRCLE -> RoundedCornerShape(28)
+    TaskIconShape.LEAF ->
+      RoundedCornerShape(
+        topStartPercent = 48,
+        topEndPercent = 14,
+        bottomEndPercent = 48,
+        bottomStartPercent = 14,
+      )
+    TaskIconShape.ROUNDED_SQUARE -> RoundedCornerShape(18)
+  }
+
+/**
+ * Interactive top progress shape containing a customizable Pixar/device image.
+ * - Tapping the inner image opens the Pixar exercise folder & device gallery picker.
+ * - Dragging the outer colored ring resizes the task icons below (38..76dp), showing a temporary
+ *   live size indicator while dragging; top image size is configured via the bar in Settings.
+ */
+@Composable
+fun HeaderProgressImageCircle(
+  imageKey: String?,
+  progress: Float,
+  headerSizeDp: Int,
+  taskCircleSizeDp: Int,
+  iconShape: TaskIconShape,
+  ringColor: Color,
+  fallbackIcon: ImageVector?,
+  contentDescription: String,
+  taskSizeLabel: String,
+  navigationSoundEnabled: Boolean,
+  onInnerImageClick: () -> Unit,
+  onTaskSizeChange: (Int) -> Unit,
+  modifier: Modifier = Modifier,
+  testTag: String = "header_progress_circle",
+) {
+  val outerSize = (headerSizeDp.coerceIn(64, 136)).dp
+  val strokeWidth = (headerSizeDp * 0.10f).coerceIn(6.5f, 11f).dp
+  val innerSize = outerSize - strokeWidth * 2 - 8.dp
+  val animatedProgress by animateFloatAsState(
+    targetValue = progress.coerceIn(0f, 1f),
+    animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy),
+    label = "header_ring_progress",
+  )
+
+  var isDraggingRing by remember { mutableStateOf(false) }
+  var accumDragPx by remember { mutableFloatStateOf(0f) }
+  var workingTaskSizeDp by remember(taskCircleSizeDp) { mutableIntStateOf(taskCircleSizeDp) }
+  val latestSound by rememberUpdatedState(navigationSoundEnabled)
+  val density = LocalDensity.current
+  val pxPerDpStep = with(density) { 4.5.dp.toPx() }
+  val pathMeasure = remember { PathMeasure() }
+
+  Column(
+    modifier = modifier,
+    horizontalAlignment = Alignment.CenterHorizontally,
+    verticalArrangement = Arrangement.spacedBy(4.dp),
+  ) {
+    Box(
+      modifier = Modifier
+        .size(outerSize)
+        .pointerInput(Unit) {
+          detectDragGestures(
+            onDragStart = {
+              isDraggingRing = true
+              accumDragPx = 0f
+              workingTaskSizeDp = taskCircleSizeDp
+            },
+            onDragEnd = { isDraggingRing = false },
+            onDragCancel = { isDraggingRing = false },
+            onDrag = { change, dragAmount ->
+              change.consume()
+              val delta = dragAmount.x - dragAmount.y
+              accumDragPx += delta
+              val dpSteps = (accumDragPx / pxPerDpStep).roundToInt()
+              if (dpSteps != 0) {
+                accumDragPx -= dpSteps * pxPerDpStep
+                val nextSize = (workingTaskSizeDp + dpSteps).coerceIn(38, 76)
+                if (nextSize != workingTaskSizeDp) {
+                  workingTaskSizeDp = nextSize
+                  NavigationSoundPlayer.playReorder(latestSound)
+                  onTaskSizeChange(nextSize)
+                }
+              }
+            },
+          )
+        }
+        .testTag(testTag),
+      contentAlignment = Alignment.Center,
+    ) {
+      Canvas(modifier = Modifier.fillMaxSize()) {
+        val strokePx = strokeWidth.toPx()
+        val contourPath =
+          buildShapeContourPath(
+            shapeType = iconShape,
+            width = size.width,
+            height = size.height,
+            inset = strokePx / 2f,
+          )
+        drawPath(
+          path = contourPath,
+          color = ringColor.copy(alpha = 0.22f),
+          style = Stroke(width = strokePx, cap = StrokeCap.Round, join = StrokeJoin.Round),
+        )
+
+        pathMeasure.setPath(contourPath, false)
+        val totalLen = pathMeasure.length
+        val activeLen = (totalLen * animatedProgress.coerceAtLeast(0.05f)).coerceIn(0f, totalLen)
+        val activePath = Path()
+        pathMeasure.getSegment(0f, activeLen, activePath, true)
+        drawPath(
+          path = activePath,
+          color = ringColor,
+          style = Stroke(width = strokePx, cap = StrokeCap.Round, join = StrokeJoin.Round),
+        )
+
+        val tipPos = pathMeasure.getPosition(activeLen)
+        if (tipPos != Offset.Unspecified) {
+          drawCircle(
+            color = Color.White,
+            radius = strokePx * 0.42f,
+            center = tipPos,
+          )
+          drawCircle(
+            color = ringColor,
+            radius = strokePx * 0.26f,
+            center = tipPos,
+          )
+        }
+      }
+
+      // Inner customizable Pixar/photo avatar clipped to the selected shape
+      TaskCircleAvatar(
+        imagePath = imageKey,
+        fallbackIcon = fallbackIcon,
+        contentDescription = contentDescription,
+        onClick = onInnerImageClick,
+        size = innerSize,
+        iconShape = iconShape,
+        showOverlayBadge = true,
+        borderColor = ringColor.copy(alpha = 0.7f),
+        testTag = "${testTag}_inner_image",
+      )
+    }
+
+    // Only show live size indicator while dragging the outer colored ring
+    if (isDraggingRing) {
+      Box(
+        modifier = Modifier
+          .clip(RoundedCornerShape(10.dp))
+          .background(ringColor.copy(alpha = 0.22f))
+          .border(1.dp, ringColor, RoundedCornerShape(10.dp))
+          .padding(horizontal = 8.dp, vertical = 2.dp),
+      ) {
+        Text(
+          text = "$taskSizeLabel: ${taskCircleSizeDp}dp",
+          style = MaterialTheme.typography.labelSmall,
+          fontWeight = FontWeight.Bold,
+          color = ringColor,
+        )
+      }
+    }
+  }
+}
+
 @Composable
 fun TaskCircleAvatar(
   imagePath: String?,
@@ -184,63 +485,173 @@ fun TaskCircleAvatar(
   contentDescription: String,
   onClick: () -> Unit,
   size: Dp = 50.dp,
+  iconShape: TaskIconShape = TaskIconShape.CIRCLE,
   testTag: String,
+  showOverlayBadge: Boolean = false,
+  borderColor: Color? = null,
 ) {
   val colors = MaterialTheme.colorScheme
   val extended = LocalPulseExtended.current
-  val hasValidFile = !imagePath.isNullOrBlank() && File(imagePath).exists()
+  val pixarPreset = PixarMediaCatalog.findPixar(imagePath)
+  val hasValidFile =
+    pixarPreset == null &&
+      !imagePath.isNullOrBlank() &&
+      File(imagePath).exists()
+
+  val ringBorder = borderColor ?: colors.primary.copy(alpha = 0.8f)
+  val clipShape = resolveTaskIconShape(iconShape)
 
   Box(
     modifier = Modifier
       .size(size)
-      .clip(CircleShape)
+      .clip(clipShape)
       .background(colors.surfaceVariant)
-      .border(1.5.dp, colors.primary.copy(alpha = 0.8f), CircleShape)
+      .border(1.5.dp, ringBorder, clipShape)
       .clickable(onClick = onClick)
       .testTag(testTag),
     contentAlignment = Alignment.Center,
   ) {
-    if (hasValidFile) {
-      AsyncImage(
-        model = File(imagePath!!),
-        contentDescription = contentDescription,
-        modifier = Modifier.fillMaxSize().clip(CircleShape),
-        contentScale = ContentScale.Crop,
-      )
-    } else if (fallbackIcon != null) {
-      Icon(
-        imageVector = fallbackIcon,
-        contentDescription = contentDescription,
-        tint = colors.primary,
-        modifier = Modifier.size(size * 0.46f),
-      )
-    } else {
-      Icon(
-        imageVector = Icons.Rounded.AddAPhoto,
-        contentDescription = contentDescription,
-        tint = extended.mutedText,
-        modifier = Modifier.size(size * 0.4f),
-      )
+    when {
+      pixarPreset != null -> {
+        Image(
+          painter = painterResource(id = pixarPreset.drawableRes),
+          contentDescription = contentDescription,
+          modifier = Modifier.fillMaxSize().clip(clipShape),
+          contentScale = ContentScale.Crop,
+        )
+      }
+      hasValidFile -> {
+        AsyncImage(
+          model = File(imagePath!!),
+          contentDescription = contentDescription,
+          modifier = Modifier.fillMaxSize().clip(clipShape),
+          contentScale = ContentScale.Crop,
+        )
+      }
+      fallbackIcon != null -> {
+        Icon(
+          imageVector = fallbackIcon,
+          contentDescription = contentDescription,
+          tint = colors.primary,
+          modifier = Modifier.size(size * 0.46f),
+        )
+      }
+      else -> {
+        Icon(
+          imageVector = Icons.Rounded.AddAPhoto,
+          contentDescription = contentDescription,
+          tint = extended.mutedText,
+          modifier = Modifier.size(size * 0.4f),
+        )
+      }
     }
 
-    // Tiny subtle camera-dot badge when no photo yet so tap-to-change is discoverable
-    if (!hasValidFile) {
+    val needsDot = showOverlayBadge || (pixarPreset == null && !hasValidFile)
+    if (needsDot) {
       Box(
         modifier = Modifier
           .align(Alignment.BottomEnd)
-          .padding(2.dp)
-          .size(14.dp)
+          .padding(3.dp)
+          .size((size.value * 0.28f).coerceIn(13f, 20f).dp)
           .clip(CircleShape)
-          .background(colors.primary),
+          .background(colors.primary)
+          .border(1.dp, colors.surface, CircleShape),
         contentAlignment = Alignment.Center,
       ) {
         Icon(
-          imageVector = Icons.Rounded.AddAPhoto,
+          imageVector = Icons.Rounded.PhotoLibrary,
           contentDescription = null,
           tint = colors.onPrimary,
-          modifier = Modifier.size(8.dp),
+          modifier = Modifier.size((size.value * 0.16f).coerceIn(8f, 12f).dp),
         )
       }
     }
   }
 }
+
+/**
+ * Completion fill line placed along the bottom of every exercise or supply task card.
+ * Supports Smooth (sleek flush bar) and Raised (3D tactile raised bar with specular shine & shadow).
+ */
+@Composable
+fun TaskProgressFillLine(
+  isCompleted: Boolean,
+  style: TaskFillLineStyle,
+  color: Color,
+  modifier: Modifier = Modifier,
+) {
+  val colors = MaterialTheme.colorScheme
+  val animatedFraction by animateFloatAsState(
+    targetValue = if (isCompleted) 1f else 0.10f,
+    animationSpec = spring(
+      dampingRatio = Spring.DampingRatioMediumBouncy,
+      stiffness = Spring.StiffnessLow,
+    ),
+    label = "task_bottom_fill_line",
+  )
+
+  val lineShape = RoundedCornerShape(8.dp)
+  val trackColor = colors.surfaceVariant.copy(alpha = 0.72f)
+
+  when (style) {
+    TaskFillLineStyle.SMOOTH -> {
+      Box(
+        modifier = modifier
+          .fillMaxWidth()
+          .height(6.dp)
+          .clip(lineShape)
+          .background(trackColor),
+      ) {
+        Box(
+          modifier = Modifier
+            .fillMaxWidth(animatedFraction)
+            .fillMaxHeight()
+            .clip(lineShape)
+            .background(
+              Brush.horizontalGradient(
+                colors = listOf(
+                  color.copy(alpha = if (isCompleted) 0.75f else 0.45f),
+                  color,
+                )
+              )
+            )
+        )
+      }
+    }
+
+    TaskFillLineStyle.RAISED -> {
+      Box(
+        modifier = modifier
+          .fillMaxWidth()
+          .height(10.dp)
+          .clip(lineShape)
+          .background(colors.surfaceVariant)
+          .border(0.8.dp, Color.Black.copy(alpha = 0.25f), lineShape)
+          .padding(1.5.dp),
+      ) {
+        Box(
+          modifier = Modifier
+            .fillMaxWidth(animatedFraction)
+            .fillMaxHeight()
+            .shadow(elevation = if (isCompleted) 5.dp else 2.dp, shape = lineShape)
+            .clip(lineShape)
+            .background(
+              Brush.verticalGradient(
+                colors = listOf(
+                  Color.White.copy(alpha = 0.42f),
+                  color,
+                  color.copy(alpha = 0.75f),
+                )
+              )
+            )
+            .border(
+              width = 0.8.dp,
+              color = Color.White.copy(alpha = 0.45f),
+              shape = lineShape,
+            ),
+        )
+      }
+    }
+  }
+}
+

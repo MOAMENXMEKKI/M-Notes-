@@ -47,24 +47,14 @@ class DotMNoteViewModel(application: Application) : AndroidViewModel(application
     hour: Int,
     minute: Int,
     repeatDays: Set<Int>,
-    pickedUri: Uri?,
-    clearExistingImage: Boolean,
+    imageKey: String?,
   ) {
     viewModelScope.launch {
       val trimmed = name.trim()
       if (trimmed.isEmpty()) return@launch
-      val resolvedImagePath =
-        when {
-          pickedUri != null -> {
-            ImageStorageHelper.deleteImageIfLocal(existing?.imagePath)
-            ImageStorageHelper.copyPickedImageToAppStorage(appContext, pickedUri)
-          }
-          clearExistingImage -> {
-            ImageStorageHelper.deleteImageIfLocal(existing?.imagePath)
-            null
-          }
-          else -> existing?.imagePath
-        }
+      if (existing?.imagePath != null && existing.imagePath != imageKey) {
+        ImageStorageHelper.deleteImageIfLocal(existing.imagePath)
+      }
       val daysCsv = repeatDays.sorted().joinToString(",")
       val entity =
         if (existing == null) {
@@ -73,7 +63,7 @@ class DotMNoteViewModel(application: Application) : AndroidViewModel(application
             hour = hour,
             minute = minute,
             repeatDaysCsv = daysCsv,
-            imagePath = resolvedImagePath,
+            imagePath = imageKey,
           )
         } else {
           existing.copy(
@@ -81,7 +71,7 @@ class DotMNoteViewModel(application: Application) : AndroidViewModel(application
             hour = hour,
             minute = minute,
             repeatDaysCsv = daysCsv,
-            imagePath = resolvedImagePath,
+            imagePath = imageKey,
           )
         }
       repository.saveExercise(entity)
@@ -92,12 +82,15 @@ class DotMNoteViewModel(application: Application) : AndroidViewModel(application
     viewModelScope.launch { repository.toggleExerciseDone(exercise) }
   }
 
-  fun updateExerciseCircleImage(exercise: ExerciseEntity, pickedUri: Uri) {
+  fun updateExerciseImageKey(exercise: ExerciseEntity, newKey: String?) {
     viewModelScope.launch {
-      val copied = ImageStorageHelper.copyPickedImageToAppStorage(appContext, pickedUri)
-      if (copied != null) {
-        repository.updateExerciseImage(exercise, copied)
-      }
+      repository.updateExerciseImage(exercise, newKey)
+    }
+  }
+
+  fun updateExerciseRepeatDays(exercise: ExerciseEntity, repeatDays: Set<Int>) {
+    viewModelScope.launch {
+      repository.updateExerciseRepeatDays(exercise, repeatDays)
     }
   }
 
@@ -122,36 +115,26 @@ class DotMNoteViewModel(application: Application) : AndroidViewModel(application
     existing: SupplyEntity?,
     name: String,
     note: String,
-    pickedUri: Uri?,
-    clearExistingImage: Boolean,
+    imageKey: String?,
   ) {
     viewModelScope.launch {
       val trimmed = name.trim()
       if (trimmed.isEmpty()) return@launch
-      val resolvedImagePath =
-        when {
-          pickedUri != null -> {
-            ImageStorageHelper.deleteImageIfLocal(existing?.imagePath)
-            ImageStorageHelper.copyPickedImageToAppStorage(appContext, pickedUri)
-          }
-          clearExistingImage -> {
-            ImageStorageHelper.deleteImageIfLocal(existing?.imagePath)
-            null
-          }
-          else -> existing?.imagePath
-        }
+      if (existing?.imagePath != null && existing.imagePath != imageKey) {
+        ImageStorageHelper.deleteImageIfLocal(existing.imagePath)
+      }
       val entity =
         if (existing == null) {
           SupplyEntity(
             name = trimmed,
             note = note.trim(),
-            imagePath = resolvedImagePath,
+            imagePath = imageKey,
           )
         } else {
           existing.copy(
             name = trimmed,
             note = note.trim(),
-            imagePath = resolvedImagePath,
+            imagePath = imageKey,
           )
         }
       repository.saveSupply(entity)
@@ -162,12 +145,9 @@ class DotMNoteViewModel(application: Application) : AndroidViewModel(application
     viewModelScope.launch { repository.toggleSupplyArrived(supply) }
   }
 
-  fun updateSupplyCircleImage(supply: SupplyEntity, pickedUri: Uri) {
+  fun updateSupplyImageKey(supply: SupplyEntity, newKey: String?) {
     viewModelScope.launch {
-      val copied = ImageStorageHelper.copyPickedImageToAppStorage(appContext, pickedUri)
-      if (copied != null) {
-        repository.updateSupplyImage(supply, copied)
-      }
+      repository.updateSupplyImage(supply, newKey)
     }
   }
 

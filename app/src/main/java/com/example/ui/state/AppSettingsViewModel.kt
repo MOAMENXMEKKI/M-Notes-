@@ -7,7 +7,10 @@ import com.example.data.preferences.AccentColorOption
 import com.example.data.preferences.AppLanguage
 import com.example.data.preferences.CardShapeStyle
 import com.example.data.preferences.ColorSurfaceMode
+import com.example.data.preferences.ProgressColorOption
 import com.example.data.preferences.StyleIconMode
+import com.example.data.preferences.TaskFillLineStyle
+import com.example.data.preferences.TaskIconShape
 import com.example.data.preferences.ThemeStylePreset
 import com.example.data.preferences.UserCustomization
 import com.example.data.preferences.UserPreferencesRepository
@@ -65,5 +68,37 @@ class AppSettingsViewModel(application: Application) : AndroidViewModel(applicat
 
   fun setDragAndDropEnabled(enabled: Boolean) {
     viewModelScope.launch { repository.setDragAndDropEnabled(enabled) }
+  }
+
+  fun setExercisesHeaderImageKey(imageKey: String) {
+    viewModelScope.launch { repository.setExercisesHeaderImageKey(imageKey) }
+  }
+
+  fun setSuppliesHeaderImageKey(imageKey: String) {
+    viewModelScope.launch { repository.setSuppliesHeaderImageKey(imageKey) }
+  }
+
+  fun setHeaderCircleSizeDp(sizeDp: Int) {
+    viewModelScope.launch { repository.setHeaderCircleSizeDp(sizeDp) }
+  }
+
+  fun setTaskCircleSizeDp(sizeDp: Int) {
+    viewModelScope.launch { repository.setTaskCircleSizeDp(sizeDp) }
+  }
+
+  fun setTaskIconShape(shape: TaskIconShape) {
+    viewModelScope.launch { repository.setTaskIconShape(shape) }
+  }
+
+  fun setProgressRingColor(color: ProgressColorOption) {
+    viewModelScope.launch { repository.setProgressRingColor(color) }
+  }
+
+  fun setTaskFillLineStyle(style: TaskFillLineStyle) {
+    viewModelScope.launch { repository.setTaskFillLineStyle(style) }
+  }
+
+  fun setTaskFillLineColor(color: ProgressColorOption) {
+    viewModelScope.launch { repository.setTaskFillLineColor(color) }
   }
 }

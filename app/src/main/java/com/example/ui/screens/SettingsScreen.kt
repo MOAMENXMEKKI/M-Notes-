@@ -4,6 +4,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,6 +22,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -37,11 +39,17 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -54,15 +62,29 @@ import com.example.data.preferences.AccentColorOption
 import com.example.data.preferences.AppLanguage
 import com.example.data.preferences.CardShapeStyle
 import com.example.data.preferences.ColorSurfaceMode
+import com.example.data.preferences.ProgressColorOption
 import com.example.data.preferences.StyleIconMode
+import com.example.data.preferences.TaskFillLineStyle
+import com.example.data.preferences.TaskIconShape
 import com.example.data.preferences.ThemeStylePreset
 import com.example.data.preferences.UserCustomization
+import com.example.ui.components.MediaIconPickerDialog
 import com.example.ui.components.StyleAtmosphereScaffoldBackground
+import com.example.ui.components.TaskCircleAvatar
+import com.example.ui.components.TaskProgressFillLine
+import com.example.ui.components.resolveProgressColor
+import com.example.ui.components.resolveTaskIconShape
 import com.example.ui.localization.AppStrings
 import com.example.ui.localization.displayName
 import com.example.ui.theme.LocalPulseExtended
 import com.example.ui.theme.blueprintFor
 import com.example.ui.theme.resolveAccentColor
+import kotlin.math.roundToInt
+
+private enum class HeaderPickerTarget {
+  EXERCISES,
+  SUPPLIES,
+}
 
 @Composable
 fun SettingsScreen(
@@ -77,6 +99,14 @@ fun SettingsScreen(
   onAccentColorChange: (AccentColorOption) -> Unit,
   onNavigationSoundChange: (Boolean) -> Unit,
   onDragAndDropChange: (Boolean) -> Unit,
+  onExercisesHeaderImageChange: (String) -> Unit,
+  onSuppliesHeaderImageChange: (String) -> Unit,
+  onHeaderCircleSizeChange: (Int) -> Unit,
+  onTaskCircleSizeChange: (Int) -> Unit,
+  onTaskIconShapeChange: (TaskIconShape) -> Unit,
+  onProgressRingColorChange: (ProgressColorOption) -> Unit,
+  onTaskFillLineStyleChange: (TaskFillLineStyle) -> Unit,
+  onTaskFillLineColorChange: (ProgressColorOption) -> Unit,
   onBrowseStyleGroup: () -> Unit,
   onBack: () -> Unit,
 ) {
@@ -85,6 +115,7 @@ fun SettingsScreen(
   val extended = LocalPulseExtended.current
   val colors = MaterialTheme.colorScheme
   val savedPresets = customization.pinnedStyles.sortedBy { it.displayNumber }
+  var headerPickerTarget by remember { mutableStateOf<HeaderPickerTarget?>(null) }
 
   StyleAtmosphereScaffoldBackground {
     Scaffold(
@@ -205,6 +236,270 @@ fun SettingsScreen(
                   style = MaterialTheme.typography.titleMedium,
                   color = colors.onPrimary,
                   fontWeight = FontWeight.Bold,
+                )
+              }
+            }
+          }
+
+          Spacer(modifier = Modifier.height(14.dp))
+
+          // Top Circle Images, Image Sizes, Progress Ring & Bottom Fill Line Controls
+          SettingsSectionCard(title = strings.progressAndFillSectionTitle) {
+            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+              // Top circle images for Exercises & Supplies
+              Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+              ) {
+                Row(
+                  modifier = Modifier
+                    .weight(1f)
+                    .clip(extended.tileShape)
+                    .background(colors.surfaceVariant)
+                    .clickable { headerPickerTarget = HeaderPickerTarget.EXERCISES }
+                    .padding(10.dp)
+                    .testTag("settings_pick_exercises_header_image"),
+                  verticalAlignment = Alignment.CenterVertically,
+                  horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                  TaskCircleAvatar(
+                    imagePath = customization.exercisesHeaderImageKey,
+                    fallbackIcon = extended.workoutIcon,
+                    contentDescription = strings.exercisesHeaderImageLabel,
+                    onClick = { headerPickerTarget = HeaderPickerTarget.EXERCISES },
+                    size = 42.dp,
+                    iconShape = customization.taskIconShape,
+                    testTag = "settings_exercises_header_avatar",
+                  )
+                  Text(
+                    text = strings.exercisesHeaderImageLabel,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = colors.onSurface,
+                  )
+                }
+
+                Row(
+                  modifier = Modifier
+                    .weight(1f)
+                    .clip(extended.tileShape)
+                    .background(colors.surfaceVariant)
+                    .clickable { headerPickerTarget = HeaderPickerTarget.SUPPLIES }
+                    .padding(10.dp)
+                    .testTag("settings_pick_supplies_header_image"),
+                  verticalAlignment = Alignment.CenterVertically,
+                  horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                  TaskCircleAvatar(
+                    imagePath = customization.suppliesHeaderImageKey,
+                    fallbackIcon = extended.suppliesIcon,
+                    contentDescription = strings.suppliesHeaderImageLabel,
+                    onClick = { headerPickerTarget = HeaderPickerTarget.SUPPLIES },
+                    size = 42.dp,
+                    iconShape = customization.taskIconShape,
+                    testTag = "settings_supplies_header_avatar",
+                  )
+                  Text(
+                    text = strings.suppliesHeaderImageLabel,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = colors.onSurface,
+                  )
+                }
+              }
+
+              // Task & Top Icon Shape selector (Circle, Irregular Circle, Squircle, Leaf, Rounded Box)
+              Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                  text = strings.taskIconShapeLabel,
+                  style = MaterialTheme.typography.labelMedium,
+                  color = colors.onSurface,
+                )
+                Row(
+                  modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                  horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                  TaskIconShape.entries.forEach { shapeOption ->
+                    val selected = customization.taskIconShape == shapeOption
+                    val previewShape = resolveTaskIconShape(shapeOption)
+                    Column(
+                      modifier = Modifier
+                        .defaultMinSize(minWidth = 82.dp, minHeight = 68.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(if (selected) colors.primary.copy(alpha = 0.16f) else colors.surfaceVariant)
+                        .border(
+                          width = if (selected) 1.5.dp else 1.dp,
+                          color = if (selected) colors.primary else extended.subtleBorder,
+                          shape = RoundedCornerShape(14.dp),
+                        )
+                        .clickable {
+                          NavigationSoundPlayer.playToggle(customization.navigationSoundEnabled)
+                          onTaskIconShapeChange(shapeOption)
+                        }
+                        .padding(horizontal = 10.dp, vertical = 8.dp)
+                        .testTag("task_icon_shape_${shapeOption.name.lowercase()}"),
+                      horizontalAlignment = Alignment.CenterHorizontally,
+                      verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                      Box(
+                        modifier = Modifier
+                          .size(28.dp)
+                          .clip(previewShape)
+                          .background(if (selected) colors.primary else extended.mutedText.copy(alpha = 0.25f))
+                          .border(
+                            width = 1.5.dp,
+                            color = if (selected) colors.primary else extended.mutedText,
+                            shape = previewShape,
+                          ),
+                      )
+                      Text(
+                        text = shapeOption.displayName(customization.language),
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                        color = if (selected) colors.primary else colors.onSurface,
+                      )
+                    }
+                  }
+                }
+              }
+
+              // Header circle size slider
+              Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Row(
+                  modifier = Modifier.fillMaxWidth(),
+                  horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                  Text(
+                    text = strings.headerCircleSizeLabel,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = colors.onSurface,
+                  )
+                  Text(
+                    text = "${customization.headerCircleSizeDp} dp",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = colors.primary,
+                  )
+                }
+                Slider(
+                  value = customization.headerCircleSizeDp.toFloat(),
+                  onValueChange = { onHeaderCircleSizeChange(it.roundToInt()) },
+                  valueRange = 64f..136f,
+                  colors = SliderDefaults.colors(thumbColor = colors.primary, activeTrackColor = colors.primary),
+                  modifier = Modifier.testTag("header_circle_size_slider"),
+                )
+              }
+
+              // Task circle image size slider
+              Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Row(
+                  modifier = Modifier.fillMaxWidth(),
+                  horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                  Text(
+                    text = strings.taskCircleSizeLabel,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = colors.onSurface,
+                    modifier = Modifier.weight(1f),
+                  )
+                  Text(
+                    text = "${customization.taskCircleSizeDp} dp",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = resolveProgressColor(customization.progressRingColor, colors.primary),
+                  )
+                }
+                val ringSwatch = resolveProgressColor(customization.progressRingColor, colors.primary)
+                Slider(
+                  value = customization.taskCircleSizeDp.toFloat(),
+                  onValueChange = { onTaskCircleSizeChange(it.roundToInt()) },
+                  valueRange = 38f..76f,
+                  colors = SliderDefaults.colors(thumbColor = ringSwatch, activeTrackColor = ringSwatch),
+                  modifier = Modifier.testTag("task_circle_size_slider"),
+                )
+              }
+
+              // Top Circle Progress Ring Color swatches
+              Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                  text = strings.progressRingColorLabel,
+                  style = MaterialTheme.typography.labelMedium,
+                  color = colors.onSurface,
+                )
+                ProgressColorSwatchRow(
+                  selected = customization.progressRingColor,
+                  styleAccent = colors.primary,
+                  testTagPrefix = "ring_color",
+                  onSelect = {
+                    NavigationSoundPlayer.playToggle(customization.navigationSoundEnabled)
+                    onProgressRingColorChange(it)
+                  },
+                )
+              }
+
+              // Bottom Fill Line Style (Smooth vs Raised) + Live Preview
+              Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                  text = strings.bottomFillLineStyleLabel,
+                  style = MaterialTheme.typography.labelMedium,
+                  color = colors.onSurface,
+                )
+                Row(
+                  modifier = Modifier.fillMaxWidth(),
+                  horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                  TaskFillLineStyle.entries.forEach { lineStyle ->
+                    val selected = customization.taskFillLineStyle == lineStyle
+                    Box(
+                      modifier = Modifier
+                        .weight(1f)
+                        .defaultMinSize(minHeight = 44.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(if (selected) colors.primary else colors.surfaceVariant)
+                        .border(
+                          width = 1.dp,
+                          color = if (selected) colors.primary else extended.subtleBorder,
+                          shape = RoundedCornerShape(12.dp),
+                        )
+                        .clickable {
+                          NavigationSoundPlayer.playToggle(customization.navigationSoundEnabled)
+                          onTaskFillLineStyleChange(lineStyle)
+                        }
+                        .padding(horizontal = 10.dp, vertical = 10.dp)
+                        .testTag("fill_line_style_${lineStyle.name.lowercase()}"),
+                      contentAlignment = Alignment.Center,
+                    ) {
+                      Text(
+                        text = lineStyle.displayName(customization.language),
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = if (selected) colors.onPrimary else colors.onSurface,
+                      )
+                    }
+                  }
+                }
+                TaskProgressFillLine(
+                  isCompleted = true,
+                  style = customization.taskFillLineStyle,
+                  color = resolveProgressColor(customization.taskFillLineColor, colors.primary),
+                )
+              }
+
+              // Bottom Fill Line Color swatches
+              Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                  text = strings.bottomFillLineColorLabel,
+                  style = MaterialTheme.typography.labelMedium,
+                  color = colors.onSurface,
+                )
+                ProgressColorSwatchRow(
+                  selected = customization.taskFillLineColor,
+                  styleAccent = colors.primary,
+                  testTagPrefix = "fill_line_color",
+                  onSelect = {
+                    NavigationSoundPlayer.playToggle(customization.navigationSoundEnabled)
+                    onTaskFillLineColorChange(it)
+                  },
                 )
               }
             }
@@ -515,7 +810,7 @@ fun SettingsScreen(
 
           Spacer(modifier = Modifier.height(14.dp))
 
-          // 3. Dark / Light White Color Mode Switcher
+          // 4. Dark / Light White Color Mode Switcher
           SettingsSectionCard(title = strings.surfaceModeLabel) {
             Row(
               modifier = Modifier.fillMaxWidth(),
@@ -565,7 +860,7 @@ fun SettingsScreen(
 
           Spacer(modifier = Modifier.height(14.dp))
 
-          // 4. Per-Style Icon Customization / Delete Icons
+          // 5. Per-Style Icon Customization / Delete Icons
           SettingsSectionCard(
             title = "${strings.iconModeLabel} (${customization.stylePreset.displayNumber})"
           ) {
@@ -620,7 +915,7 @@ fun SettingsScreen(
 
           Spacer(modifier = Modifier.height(14.dp))
 
-          // 5. Organic Shape Style Picker
+          // 6. Organic Shape Style Picker
           SettingsSectionCard(title = strings.shapeStyleLabel) {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
               CardShapeStyle.entries.forEach { shapeOption ->
@@ -670,7 +965,7 @@ fun SettingsScreen(
 
           Spacer(modifier = Modifier.height(14.dp))
 
-          // 6. Circular Accent Color Swatches
+          // 7. Circular Accent Color Swatches
           SettingsSectionCard(title = strings.accentColorLabel) {
             Row(
               modifier = Modifier.fillMaxWidth(),
@@ -709,6 +1004,75 @@ fun SettingsScreen(
       }
     }
   }
+
+  val target = headerPickerTarget
+  if (target != null) {
+    val activeKey =
+      when (target) {
+        HeaderPickerTarget.EXERCISES -> customization.exercisesHeaderImageKey
+        HeaderPickerTarget.SUPPLIES -> customization.suppliesHeaderImageKey
+      }
+    MediaIconPickerDialog(
+      currentKey = activeKey,
+      language = customization.language,
+      strings = strings,
+      iconShape = customization.taskIconShape,
+      allowReset = false,
+      onSelectKey = { newKey ->
+        if (!newKey.isNullOrBlank()) {
+          when (target) {
+            HeaderPickerTarget.EXERCISES -> onExercisesHeaderImageChange(newKey)
+            HeaderPickerTarget.SUPPLIES -> onSuppliesHeaderImageChange(newKey)
+          }
+        }
+        headerPickerTarget = null
+      },
+      onDismiss = { headerPickerTarget = null },
+    )
+  }
+}
+
+@Composable
+private fun ProgressColorSwatchRow(
+  selected: ProgressColorOption,
+  styleAccent: Color,
+  testTagPrefix: String,
+  onSelect: (ProgressColorOption) -> Unit,
+) {
+  val colors = MaterialTheme.colorScheme
+  val extended = LocalPulseExtended.current
+  Row(
+    modifier = Modifier.fillMaxWidth(),
+    horizontalArrangement = Arrangement.SpaceBetween,
+  ) {
+    ProgressColorOption.entries.forEach { option ->
+      val swatch = resolveProgressColor(option, styleAccent)
+      val isSelected = selected == option
+      Box(
+        modifier = Modifier
+          .size(38.dp)
+          .clip(CircleShape)
+          .background(swatch)
+          .border(
+            width = if (isSelected) 2.5.dp else 1.dp,
+            color = if (isSelected) colors.onBackground else extended.subtleBorder,
+            shape = CircleShape,
+          )
+          .clickable { onSelect(option) }
+          .testTag("${testTagPrefix}_${option.name.lowercase()}"),
+        contentAlignment = Alignment.Center,
+      ) {
+        if (isSelected) {
+          Icon(
+            imageVector = Icons.Rounded.Check,
+            contentDescription = null,
+            tint = Color(0xFF0E1015),
+            modifier = Modifier.size(16.dp),
+          )
+        }
+      }
+    }
+  }
 }
 
 @Composable
@@ -737,3 +1101,4 @@ private fun SettingsSectionCard(
     }
   }
 }
+

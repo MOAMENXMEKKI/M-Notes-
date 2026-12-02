@@ -19,26 +19,29 @@ class DotMNoteRepository(
       val starters =
         listOf(
           ExerciseEntity(
-            name = "Morning Mobility",
+            name = "Front & Chest Push",
             hour = 7,
             minute = 30,
             repeatDaysCsv = "0,1,2,3,4",
+            imagePath = "pixar:chest_01",
             isDone = true,
             sortOrder = 0,
           ),
           ExerciseEntity(
-            name = "Strength Circuit",
+            name = "Back & Pull Strength",
             hour = 17,
             minute = 30,
             repeatDaysCsv = "1,3,5",
+            imagePath = "pixar:back_01",
             isDone = false,
             sortOrder = 1,
           ),
           ExerciseEntity(
-            name = "Evening Stretch",
+            name = "Cardio & Leg Power",
             hour = 21,
             minute = 0,
             repeatDaysCsv = "0,2,4,6",
+            imagePath = "pixar:legs_01",
             isDone = false,
             sortOrder = 2,
           ),
@@ -52,10 +55,10 @@ class DotMNoteRepository(
     if (dao.countSupplies() == 0) {
       val starterSupplies =
         listOf(
-          SupplyEntity(name = "Resistance Bands", isArrived = true, sortOrder = 0),
-          SupplyEntity(name = "Yoga Mat", isArrived = true, sortOrder = 1),
-          SupplyEntity(name = "Water Bottle", isArrived = false, sortOrder = 2),
-          SupplyEntity(name = "Foam Roller", isArrived = false, sortOrder = 3),
+          SupplyEntity(name = "Healthy Meal Prep", note = "High protein", imagePath = "pixar:creatine_06", isArrived = true, sortOrder = 0),
+          SupplyEntity(name = "Creatine Monohydrate", note = "5g daily", imagePath = "pixar:creatine_01", isArrived = true, sortOrder = 1),
+          SupplyEntity(name = "Drinking Water", note = "3 Liters", imagePath = "pixar:creatine_04", isArrived = false, sortOrder = 2),
+          SupplyEntity(name = "Post-Workout Shake", note = "Gym essentials", imagePath = "pixar:creatine_03", isArrived = false, sortOrder = 3),
         )
       starterSupplies.forEach { dao.insertSupply(it) }
     }
@@ -86,6 +89,13 @@ class DotMNoteRepository(
       ImageStorageHelper.deleteImageIfLocal(exercise.imagePath)
     }
     dao.updateExercise(exercise.copy(imagePath = newImagePath))
+  }
+
+  suspend fun updateExerciseRepeatDays(exercise: ExerciseEntity, repeatDays: Set<Int>) {
+    val daysCsv = repeatDays.sorted().joinToString(",")
+    val updated = exercise.copy(repeatDaysCsv = daysCsv)
+    dao.updateExercise(updated)
+    ExerciseNotificationHelper.scheduleReminder(context, updated)
   }
 
   suspend fun deleteExercise(exercise: ExerciseEntity) {

@@ -1,16 +1,11 @@
 package com.example.ui.screens
 
-import android.net.Uri
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.PickVisualMediaRequest
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -32,7 +27,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.DragIndicator
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -50,6 +44,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
@@ -58,13 +53,20 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import com.example.audio.NavigationSoundPlayer
 import com.example.data.local.SupplyEntity
-import com.example.ui.components.CircularArcGauge
+import com.example.data.preferences.TaskFillLineStyle
+import com.example.data.preferences.TaskIconShape
+import com.example.data.preferences.UserCustomization
+import com.example.ui.components.HeaderProgressImageCircle
+import com.example.ui.components.MediaIconPickerDialog
 import com.example.ui.components.TaskCircleAvatar
+import com.example.ui.components.TaskProgressFillLine
+import com.example.ui.components.resolveProgressColor
 import com.example.ui.localization.AppStrings
 import com.example.ui.theme.LocalPulseExtended
 import com.example.ui.theme.StyleLayoutArchetype
@@ -72,11 +74,12 @@ import com.example.ui.theme.StyleLayoutArchetype
 @Composable
 fun SuppliesShellPage(
   supplies: List<SupplyEntity>,
+  customization: UserCustomization,
   strings: AppStrings,
-  dragAndDropEnabled: Boolean,
-  navigationSoundEnabled: Boolean,
   onToggleArrived: (SupplyEntity) -> Unit,
-  onChangeCircleImage: (SupplyEntity, Uri) -> Unit,
+  onChangeCircleImageKey: (SupplyEntity, String?) -> Unit,
+  onChangeHeaderImageKey: (String) -> Unit,
+  onChangeTaskCircleSize: (Int) -> Unit,
   onEditSupply: (SupplyEntity) -> Unit,
   onAddSupply: () -> Unit,
   onReorderSupplies: (List<SupplyEntity>) -> Unit,
@@ -87,6 +90,10 @@ fun SuppliesShellPage(
   val archetype = extended.blueprint.archetype
   val density = LocalDensity.current
   val spacingPx = with(density) { 8.dp.roundToPx() }
+  val dragAndDropEnabled = customization.dragAndDropEnabled
+  val navigationSoundEnabled = customization.navigationSoundEnabled
+  val ringColor = resolveProgressColor(customization.progressRingColor, colors.primary)
+  val fillLineColor = resolveProgressColor(customization.taskFillLineColor, colors.primary)
 
   var localSupplies by remember { mutableStateOf(supplies) }
   var draggedId by remember { mutableStateOf<Int?>(null) }
@@ -103,15 +110,8 @@ fun SuppliesShellPage(
   val latestDragEnabled by rememberUpdatedState(dragAndDropEnabled)
   val latestSoundEnabled by rememberUpdatedState(navigationSoundEnabled)
 
-  var pendingImageTarget by remember { mutableStateOf<SupplyEntity?>(null) }
-  val circleImagePicker =
-    rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-      val target = pendingImageTarget
-      pendingImageTarget = null
-      if (uri != null && target != null) {
-        onChangeCircleImage(target, uri)
-      }
-    }
+  var mediaPickerTargetSupply by remember { mutableStateOf<SupplyEntity?>(null) }
+  var showHeaderMediaPicker by remember { mutableStateOf(false) }
 
   val arrivedCount = localSupplies.count { it.isArrived }
   val totalCount = localSupplies.size
@@ -121,13 +121,6 @@ fun SuppliesShellPage(
     animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy),
     label = "supplies_progress",
   )
-
-  val launchCirclePicker: (SupplyEntity) -> Unit = { supply ->
-    pendingImageTarget = supply
-    circleImagePicker.launch(
-      PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-    )
-  }
 
   val handleDragDelta: (Int, Float) -> Unit = { id, dy ->
     dragOffsetY += dy
@@ -175,81 +168,85 @@ fun SuppliesShellPage(
     ) {
       item {
         Column(modifier = Modifier.widthIn(max = 600.dp).fillMaxWidth()) {
-          when (archetype) {
-            StyleLayoutArchetype.NORDIC_AIRY -> {
-              Column(modifier = Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                CircularArcGauge(progress = progress, label = "$arrivedCount/$totalCount", size = 78.dp, strokeWidth = 7.dp)
-                Spacer(modifier = Modifier.height(8.dp))
-                Text(text = strings.suppliesTab, style = MaterialTheme.typography.headlineMedium, color = colors.onBackground)
-                Text(
-                  text = "$arrivedCount / $totalCount ${strings.arrivedSuffix}",
-                  style = MaterialTheme.typography.bodyMedium,
-                  color = extended.mutedText,
-                )
-              }
+          if (archetype == StyleLayoutArchetype.NORDIC_AIRY) {
+            Column(modifier = Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+              HeaderProgressImageCircle(
+                imageKey = customization.suppliesHeaderImageKey,
+                progress = progress,
+                headerSizeDp = customization.headerCircleSizeDp,
+                taskCircleSizeDp = customization.taskCircleSizeDp,
+                iconShape = customization.taskIconShape,
+                ringColor = ringColor,
+                fallbackIcon = extended.suppliesIcon,
+                contentDescription = strings.suppliesHeaderImageLabel,
+                taskSizeLabel = strings.taskSizeShortLabel,
+                navigationSoundEnabled = navigationSoundEnabled,
+                onInnerImageClick = {
+                  NavigationSoundPlayer.playToggle(navigationSoundEnabled)
+                  showHeaderMediaPicker = true
+                },
+                onTaskSizeChange = onChangeTaskCircleSize,
+                testTag = "supplies_header_progress_circle",
+              )
+              Spacer(modifier = Modifier.height(8.dp))
+              Text(text = strings.suppliesTab, style = MaterialTheme.typography.headlineMedium, color = colors.onBackground)
+              Text(
+                text = "$arrivedCount / $totalCount ${strings.arrivedSuffix} · ${strings.dragGreenRingHint}",
+                style = MaterialTheme.typography.bodySmall,
+                color = extended.mutedText,
+                textAlign = TextAlign.Center,
+              )
             }
-            StyleLayoutArchetype.BENTO_GRID -> {
-              Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Surface(
-                  modifier = Modifier.weight(1.4f).border(1.dp, extended.subtleBorder, extended.cardShape),
-                  shape = extended.cardShape,
-                  color = colors.surface,
-                ) {
-                  Column(modifier = Modifier.padding(16.dp)) {
-                    Text(text = strings.suppliesTab, style = MaterialTheme.typography.titleLarge, color = colors.onSurface)
-                    Text(text = strings.suppliesPageSubtitle, style = MaterialTheme.typography.bodyMedium, color = extended.mutedText)
-                  }
-                }
-                Surface(
-                  modifier = Modifier.weight(0.9f).border(1.dp, extended.subtleBorder, extended.cardShape),
-                  shape = extended.cardShape,
-                  color = colors.primary.copy(alpha = 0.14f),
-                ) {
-                  Column(modifier = Modifier.padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(text = "$arrivedCount / $totalCount", style = MaterialTheme.typography.titleLarge, color = colors.primary)
-                    Text(text = strings.arrivedSuffix, style = MaterialTheme.typography.labelMedium, color = colors.primary)
-                  }
-                }
-              }
-            }
-            else -> {
+          } else {
+            Surface(
+              modifier = Modifier
+                .fillMaxWidth()
+                .border(1.dp, ringColor.copy(alpha = 0.35f), extended.cardShape),
+              shape = extended.cardShape,
+              color = colors.surface,
+            ) {
               Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
               ) {
-                Column(modifier = Modifier.weight(1f)) {
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                   Text(
                     text = if (extended.blueprint.uppercaseLabels) strings.suppliesTab.uppercase() else strings.suppliesTab,
-                    style = MaterialTheme.typography.headlineMedium,
-                    color = colors.onBackground,
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = colors.onSurface,
                   )
-                  Text(text = strings.suppliesPageSubtitle, style = MaterialTheme.typography.bodyMedium, color = extended.mutedText)
-                }
-                Surface(shape = extended.tileShape, color = colors.primary.copy(alpha = 0.16f)) {
                   Text(
                     text = "$arrivedCount / $totalCount ${strings.arrivedSuffix}",
-                    style = MaterialTheme.typography.labelMedium,
+                    style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.Bold,
-                    color = colors.primary,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                    color = ringColor,
+                  )
+                  Text(
+                    text = strings.suppliesPageSubtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = extended.mutedText,
                   )
                 }
-              }
-              Spacer(modifier = Modifier.height(10.dp))
-              Box(
-                modifier = Modifier
-                  .fillMaxWidth()
-                  .height(9.dp)
-                  .clip(extended.tileShape)
-                  .background(colors.surfaceVariant)
-              ) {
-                Box(
-                  modifier = Modifier
-                    .fillMaxWidth(progress)
-                    .height(9.dp)
-                    .clip(extended.tileShape)
-                    .background(colors.primary)
+                Spacer(modifier = Modifier.width(12.dp))
+                HeaderProgressImageCircle(
+                  imageKey = customization.suppliesHeaderImageKey,
+                  progress = progress,
+                  headerSizeDp = customization.headerCircleSizeDp,
+                  taskCircleSizeDp = customization.taskCircleSizeDp,
+                  iconShape = customization.taskIconShape,
+                  ringColor = ringColor,
+                  fallbackIcon = extended.suppliesIcon,
+                  contentDescription = strings.suppliesHeaderImageLabel,
+                  taskSizeLabel = strings.taskSizeShortLabel,
+                  navigationSoundEnabled = navigationSoundEnabled,
+                  onInnerImageClick = {
+                    NavigationSoundPlayer.playToggle(navigationSoundEnabled)
+                    showHeaderMediaPicker = true
+                  },
+                  onTaskSizeChange = onChangeTaskCircleSize,
+                  testTag = "supplies_header_progress_circle",
                 )
               }
             }
@@ -335,28 +332,14 @@ fun SuppliesShellPage(
               supply = supply,
               archetype = archetype,
               strings = strings,
+              taskCircleSize = customization.taskCircleSizeDp.dp,
+              iconShape = customization.taskIconShape,
+              fillLineStyle = customization.taskFillLineStyle,
+              fillLineColor = fillLineColor,
               isDragging = isDragging,
-              dragAndDropEnabled = dragAndDropEnabled,
-              dragHandleModifier =
-                Modifier.pointerInput(supply.id, dragAndDropEnabled) {
-                  if (!latestDragEnabled) return@pointerInput
-                  detectDragGestures(
-                    onDragStart = {
-                      draggedId = supply.id
-                      dragOffsetY = 0f
-                      NavigationSoundPlayer.playReorder(latestSoundEnabled)
-                    },
-                    onDragEnd = { finishDrag() },
-                    onDragCancel = { finishDrag() },
-                    onDrag = { change, dragAmount ->
-                      change.consume()
-                      handleDragDelta(supply.id, dragAmount.y)
-                    },
-                  )
-                },
               onCircleClick = {
                 NavigationSoundPlayer.playToggle(navigationSoundEnabled)
-                launchCirclePicker(supply)
+                mediaPickerTargetSupply = supply
               },
               onRowClick = {
                 NavigationSoundPlayer.playNavigate(navigationSoundEnabled)
@@ -393,6 +376,38 @@ fun SuppliesShellPage(
       )
     }
   }
+
+  val targetSupply = mediaPickerTargetSupply
+  if (targetSupply != null) {
+    MediaIconPickerDialog(
+      currentKey = targetSupply.imagePath,
+      language = customization.language,
+      strings = strings,
+      iconShape = customization.taskIconShape,
+      onSelectKey = { newKey ->
+        onChangeCircleImageKey(targetSupply, newKey)
+        mediaPickerTargetSupply = null
+      },
+      onDismiss = { mediaPickerTargetSupply = null },
+    )
+  }
+
+  if (showHeaderMediaPicker) {
+    MediaIconPickerDialog(
+      currentKey = customization.suppliesHeaderImageKey,
+      language = customization.language,
+      strings = strings,
+      iconShape = customization.taskIconShape,
+      allowReset = false,
+      onSelectKey = { newKey ->
+        if (!newKey.isNullOrBlank()) {
+          onChangeHeaderImageKey(newKey)
+        }
+        showHeaderMediaPicker = false
+      },
+      onDismiss = { showHeaderMediaPicker = false },
+    )
+  }
 }
 
 @Composable
@@ -400,9 +415,11 @@ private fun SupplyRowCard(
   supply: SupplyEntity,
   archetype: StyleLayoutArchetype,
   strings: AppStrings,
+  taskCircleSize: Dp,
+  iconShape: TaskIconShape,
+  fillLineStyle: TaskFillLineStyle,
+  fillLineColor: Color,
   isDragging: Boolean,
-  dragAndDropEnabled: Boolean,
-  dragHandleModifier: Modifier,
   onCircleClick: () -> Unit,
   onRowClick: () -> Unit,
   onToggleArrived: () -> Unit,
@@ -419,7 +436,11 @@ private fun SupplyRowCard(
         if (isDragging) {
           Modifier.border(2.dp, colors.primary, extended.tileShape)
         } else if (extended.blueprint.usesBorderedCards) {
-          Modifier.border(1.dp, extended.subtleBorder, extended.tileShape)
+          Modifier.border(
+            1.dp,
+            if (supply.isArrived) fillLineColor.copy(alpha = 0.6f) else extended.subtleBorder,
+            extended.tileShape,
+          )
         } else {
           Modifier
         }
@@ -436,91 +457,87 @@ private fun SupplyRowCard(
           modifier = Modifier
             .width(6.dp)
             .fillMaxHeight()
-            .background(if (supply.isArrived) extended.positiveStatus else colors.primary)
+            .background(if (supply.isArrived) fillLineColor else colors.primary)
         )
       }
-      Row(
+      Column(
         modifier = Modifier
           .weight(1f)
-          .padding(horizontal = 14.dp, vertical = 11.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
+          .padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
       ) {
         Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.SpaceBetween,
           verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.spacedBy(10.dp),
-          modifier = Modifier.weight(1f),
         ) {
-          if (dragAndDropEnabled) {
-            Box(
-              modifier = dragHandleModifier
-                .size(34.dp)
-                .clip(CircleShape)
-                .background(colors.surfaceVariant.copy(alpha = 0.7f))
-                .testTag("supply_drag_handle_${supply.id}"),
-              contentAlignment = Alignment.Center,
-            ) {
-              Icon(
-                imageVector = Icons.Rounded.DragIndicator,
-                contentDescription = strings.dragHandleHint,
-                tint = if (isDragging) colors.primary else extended.mutedText,
-                modifier = Modifier.size(18.dp),
-              )
-            }
-          }
-
-          TaskCircleAvatar(
-            imagePath = supply.imagePath,
-            fallbackIcon = extended.suppliesIcon,
-            contentDescription = "${supply.name} · ${strings.tapCircleImageHint}",
-            onClick = onCircleClick,
-            size = 44.dp,
-            testTag = "supply_circle_image_${supply.id}",
-          )
-          Column {
-            Text(
-              text = if (extended.blueprint.uppercaseLabels) supply.name.uppercase() else supply.name,
-              style = MaterialTheme.typography.bodyLarge,
-              color = if (supply.isArrived) extended.mutedText else colors.onSurface,
-              textDecoration = if (supply.isArrived) TextDecoration.LineThrough else TextDecoration.None,
+          Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier.weight(1f),
+          ) {
+            TaskCircleAvatar(
+              imagePath = supply.imagePath,
+              fallbackIcon = extended.suppliesIcon,
+              contentDescription = "${supply.name} · ${strings.tapCircleImageHint}",
+              onClick = onCircleClick,
+              size = taskCircleSize,
+              iconShape = iconShape,
+              testTag = "supply_circle_image_${supply.id}",
             )
-            if (supply.note.isNotBlank()) {
+            Column {
               Text(
-                text = supply.note,
-                style = MaterialTheme.typography.bodyMedium,
-                color = extended.mutedText,
+                text = if (extended.blueprint.uppercaseLabels) supply.name.uppercase() else supply.name,
+                style = MaterialTheme.typography.bodyLarge,
+                color = if (supply.isArrived) extended.mutedText else colors.onSurface,
+                textDecoration = if (supply.isArrived) TextDecoration.LineThrough else TextDecoration.None,
+              )
+              if (supply.note.isNotBlank()) {
+                Text(
+                  text = supply.note,
+                  style = MaterialTheme.typography.bodyMedium,
+                  color = extended.mutedText,
+                )
+              }
+            }
+          }
+
+          Box(
+            modifier = Modifier
+              .size(44.dp)
+              .clip(CircleShape)
+              .background(statusColor.copy(alpha = 0.2f))
+              .border(1.dp, statusColor.copy(alpha = 0.65f), CircleShape)
+              .clickable(onClick = onToggleArrived)
+              .testTag("supply_status_toggle_${supply.id}"),
+            contentAlignment = Alignment.Center,
+          ) {
+            if (statusIcon != null) {
+              Icon(
+                imageVector = statusIcon,
+                contentDescription = null,
+                tint = statusColor,
+                modifier = Modifier.size(20.dp),
+              )
+            } else {
+              Text(
+                text = if (supply.isArrived) "✓" else "✕",
+                color = statusColor,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Bold,
               )
             }
           }
         }
 
-        Box(
-          modifier = Modifier
-            .size(44.dp)
-            .clip(CircleShape)
-            .background(statusColor.copy(alpha = 0.2f))
-            .border(1.dp, statusColor.copy(alpha = 0.65f), CircleShape)
-            .clickable(onClick = onToggleArrived)
-            .testTag("supply_status_toggle_${supply.id}"),
-          contentAlignment = Alignment.Center,
-        ) {
-          if (statusIcon != null) {
-            Icon(
-              imageVector = statusIcon,
-              contentDescription = null,
-              tint = statusColor,
-              modifier = Modifier.size(20.dp),
-            )
-          } else {
-            Text(
-              text = if (supply.isArrived) "✓" else "✕",
-              color = statusColor,
-              fontSize = 14.sp,
-              fontWeight = FontWeight.Bold,
-            )
-          }
-        }
+        TaskProgressFillLine(
+          isCompleted = supply.isArrived,
+          style = fillLineStyle,
+          color = fillLineColor,
+          modifier = Modifier.testTag("supply_fill_line_${supply.id}"),
+        )
       }
     }
   }
 }
+

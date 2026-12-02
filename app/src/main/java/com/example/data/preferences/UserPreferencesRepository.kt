@@ -5,6 +5,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
@@ -56,6 +57,29 @@ enum class AccentColorOption {
   INDIGO,
 }
 
+enum class ProgressColorOption {
+  EMERALD_GREEN,
+  STYLE_ACCENT,
+  CHARTREUSE,
+  SKY_CYAN,
+  SOLAR_GOLD,
+  CORAL,
+  ROSE_PINK,
+}
+
+enum class TaskFillLineStyle {
+  SMOOTH,
+  RAISED,
+}
+
+enum class TaskIconShape {
+  CIRCLE,
+  IRREGULAR_CIRCLE,
+  SQUIRCLE,
+  LEAF,
+  ROUNDED_SQUARE,
+}
+
 val DefaultPinnedStyles: Set<ThemeStylePreset> =
   setOf(
     ThemeStylePreset.OBSIDIAN_KINETIC,
@@ -76,6 +100,14 @@ data class UserCustomization(
   val styleIconModes: Map<ThemeStylePreset, StyleIconMode> = emptyMap(),
   val navigationSoundEnabled: Boolean = true,
   val dragAndDropEnabled: Boolean = true,
+  val exercisesHeaderImageKey: String = "pixar:chest_04",
+  val suppliesHeaderImageKey: String = "pixar:creatine_01",
+  val headerCircleSizeDp: Int = 84,
+  val taskCircleSizeDp: Int = 52,
+  val taskIconShape: TaskIconShape = TaskIconShape.CIRCLE,
+  val progressRingColor: ProgressColorOption = ProgressColorOption.EMERALD_GREEN,
+  val taskFillLineStyle: TaskFillLineStyle = TaskFillLineStyle.SMOOTH,
+  val taskFillLineColor: ProgressColorOption = ProgressColorOption.EMERALD_GREEN,
 ) {
   val activeIconMode: StyleIconMode
     get() = styleIconModes[stylePreset] ?: StyleIconMode.ROUNDED
@@ -93,6 +125,14 @@ class UserPreferencesRepository(private val context: Context) {
     val STYLE_ICON_MODES = stringPreferencesKey("style_icon_modes")
     val NAVIGATION_SOUND = booleanPreferencesKey("navigation_sound_enabled")
     val DRAG_AND_DROP = booleanPreferencesKey("drag_and_drop_enabled")
+    val EXERCISES_HEADER_IMAGE = stringPreferencesKey("exercises_header_image")
+    val SUPPLIES_HEADER_IMAGE = stringPreferencesKey("supplies_header_image")
+    val HEADER_CIRCLE_SIZE_DP = intPreferencesKey("header_circle_size_dp")
+    val TASK_CIRCLE_SIZE_DP = intPreferencesKey("task_circle_size_dp")
+    val TASK_ICON_SHAPE = stringPreferencesKey("task_icon_shape")
+    val PROGRESS_RING_COLOR = stringPreferencesKey("progress_ring_color")
+    val TASK_FILL_LINE_STYLE = stringPreferencesKey("task_fill_line_style")
+    val TASK_FILL_LINE_COLOR = stringPreferencesKey("task_fill_line_color")
   }
 
   val customizationFlow: Flow<UserCustomization> =
@@ -119,6 +159,14 @@ class UserPreferencesRepository(private val context: Context) {
         styleIconModes = iconMap,
         navigationSoundEnabled = prefs[Keys.NAVIGATION_SOUND] ?: true,
         dragAndDropEnabled = prefs[Keys.DRAG_AND_DROP] ?: true,
+        exercisesHeaderImageKey = prefs[Keys.EXERCISES_HEADER_IMAGE] ?: "pixar:chest_04",
+        suppliesHeaderImageKey = prefs[Keys.SUPPLIES_HEADER_IMAGE] ?: "pixar:creatine_01",
+        headerCircleSizeDp = (prefs[Keys.HEADER_CIRCLE_SIZE_DP] ?: 84).coerceIn(64, 136),
+        taskCircleSizeDp = (prefs[Keys.TASK_CIRCLE_SIZE_DP] ?: 52).coerceIn(38, 76),
+        taskIconShape = enumValueOrDefault(prefs[Keys.TASK_ICON_SHAPE], TaskIconShape.CIRCLE),
+        progressRingColor = enumValueOrDefault(prefs[Keys.PROGRESS_RING_COLOR], ProgressColorOption.EMERALD_GREEN),
+        taskFillLineStyle = enumValueOrDefault(prefs[Keys.TASK_FILL_LINE_STYLE], TaskFillLineStyle.SMOOTH),
+        taskFillLineColor = enumValueOrDefault(prefs[Keys.TASK_FILL_LINE_COLOR], ProgressColorOption.EMERALD_GREEN),
       )
     }
 
@@ -174,6 +222,38 @@ class UserPreferencesRepository(private val context: Context) {
 
   suspend fun setDragAndDropEnabled(enabled: Boolean) {
     context.dataStore.edit { it[Keys.DRAG_AND_DROP] = enabled }
+  }
+
+  suspend fun setExercisesHeaderImageKey(imageKey: String) {
+    context.dataStore.edit { it[Keys.EXERCISES_HEADER_IMAGE] = imageKey }
+  }
+
+  suspend fun setSuppliesHeaderImageKey(imageKey: String) {
+    context.dataStore.edit { it[Keys.SUPPLIES_HEADER_IMAGE] = imageKey }
+  }
+
+  suspend fun setHeaderCircleSizeDp(sizeDp: Int) {
+    context.dataStore.edit { it[Keys.HEADER_CIRCLE_SIZE_DP] = sizeDp.coerceIn(64, 136) }
+  }
+
+  suspend fun setTaskCircleSizeDp(sizeDp: Int) {
+    context.dataStore.edit { it[Keys.TASK_CIRCLE_SIZE_DP] = sizeDp.coerceIn(38, 76) }
+  }
+
+  suspend fun setTaskIconShape(shape: TaskIconShape) {
+    context.dataStore.edit { it[Keys.TASK_ICON_SHAPE] = shape.name }
+  }
+
+  suspend fun setProgressRingColor(color: ProgressColorOption) {
+    context.dataStore.edit { it[Keys.PROGRESS_RING_COLOR] = color.name }
+  }
+
+  suspend fun setTaskFillLineStyle(style: TaskFillLineStyle) {
+    context.dataStore.edit { it[Keys.TASK_FILL_LINE_STYLE] = style.name }
+  }
+
+  suspend fun setTaskFillLineColor(color: ProgressColorOption) {
+    context.dataStore.edit { it[Keys.TASK_FILL_LINE_COLOR] = color.name }
   }
 
   private fun decodeIconModes(raw: String?): Map<ThemeStylePreset, StyleIconMode> {

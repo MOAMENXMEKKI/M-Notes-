@@ -23,8 +23,14 @@ object ImageStorageHelper {
         .getOrNull()
     }
 
+  fun isPresetKey(path: String?): Boolean =
+    path != null &&
+      (path.startsWith("pixar:") ||
+        path.startsWith("badge:") ||
+        path.startsWith("icon:"))
+
   fun deleteImageIfLocal(path: String?) {
-    if (path.isNullOrBlank()) return
+    if (path.isNullOrBlank() || isPresetKey(path)) return
     runCatching {
       val file = File(path)
       if (file.exists()) file.delete()

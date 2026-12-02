@@ -1,10 +1,8 @@
 package com.example.ui.screens
 
 import android.Manifest
-import android.net.Uri
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
@@ -12,7 +10,6 @@ import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -33,9 +30,10 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.DragIndicator
+import androidx.compose.material.icons.rounded.DateRange
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
@@ -64,14 +62,22 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import com.example.audio.NavigationSoundPlayer
 import com.example.data.local.ExerciseEntity
+import com.example.data.preferences.AppLanguage
+import com.example.data.preferences.TaskFillLineStyle
+import com.example.data.preferences.TaskIconShape
+import com.example.data.preferences.UserCustomization
 import com.example.notifications.ExerciseNotificationHelper
-import com.example.ui.components.CircularArcGauge
+import com.example.ui.components.HeaderProgressImageCircle
+import com.example.ui.components.MediaIconPickerDialog
 import com.example.ui.components.TaskCircleAvatar
+import com.example.ui.components.TaskProgressFillLine
+import com.example.ui.components.resolveProgressColor
 import com.example.ui.localization.AppStrings
 import com.example.ui.theme.LocalPulseExtended
 import com.example.ui.theme.StyleLayoutArchetype
@@ -79,11 +85,13 @@ import com.example.ui.theme.StyleLayoutArchetype
 @Composable
 fun ExerciseShellPage(
   exercises: List<ExerciseEntity>,
+  customization: UserCustomization,
   strings: AppStrings,
-  dragAndDropEnabled: Boolean,
-  navigationSoundEnabled: Boolean,
   onToggleDone: (ExerciseEntity) -> Unit,
-  onChangeCircleImage: (ExerciseEntity, Uri) -> Unit,
+  onChangeCircleImageKey: (ExerciseEntity, String?) -> Unit,
+  onChangeHeaderImageKey: (String) -> Unit,
+  onChangeTaskCircleSize: (Int) -> Unit,
+  onUpdateRepeatDays: (ExerciseEntity, Set<Int>) -> Unit,
   onEditExercise: (ExerciseEntity) -> Unit,
   onAddExercise: () -> Unit,
   onReorderExercises: (List<ExerciseEntity>) -> Unit,
@@ -95,6 +103,10 @@ fun ExerciseShellPage(
   val archetype = extended.blueprint.archetype
   val density = LocalDensity.current
   val spacingPx = with(density) { 12.dp.roundToPx() }
+  val dragAndDropEnabled = customization.dragAndDropEnabled
+  val navigationSoundEnabled = customization.navigationSoundEnabled
+  val ringColor = resolveProgressColor(customization.progressRingColor, colors.primary)
+  val fillLineColor = resolveProgressColor(customization.taskFillLineColor, colors.primary)
 
   var localExercises by remember { mutableStateOf(exercises) }
   var draggedId by remember { mutableStateOf<Int?>(null) }
@@ -111,15 +123,9 @@ fun ExerciseShellPage(
   val latestDragEnabled by rememberUpdatedState(dragAndDropEnabled)
   val latestSoundEnabled by rememberUpdatedState(navigationSoundEnabled)
 
-  var pendingImageTarget by remember { mutableStateOf<ExerciseEntity?>(null) }
-  val circleImagePicker =
-    rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-      val target = pendingImageTarget
-      pendingImageTarget = null
-      if (uri != null && target != null) {
-        onChangeCircleImage(target, uri)
-      }
-    }
+  var mediaPickerTargetExercise by remember { mutableStateOf<ExerciseEntity?>(null) }
+  var showHeaderMediaPicker by remember { mutableStateOf(false) }
+  var repeatDaysTargetExercise by remember { mutableStateOf<ExerciseEntity?>(null) }
 
   var hasNotifPermission by remember {
     mutableStateOf(ExerciseNotificationHelper.hasNotificationPermission(context))
@@ -137,13 +143,6 @@ fun ExerciseShellPage(
     animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy),
     label = "workout_progress",
   )
-
-  val launchCirclePicker: (ExerciseEntity) -> Unit = { exercise ->
-    pendingImageTarget = exercise
-    circleImagePicker.launch(
-      PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-    )
-  }
 
   val handleDragDelta: (Int, Float) -> Unit = { id, dy ->
     dragOffsetY += dy
@@ -253,6 +252,17 @@ fun ExerciseShellPage(
             totalCount = totalCount,
             progress = progress,
             nextExerciseTime = localExercises.firstOrNull { !it.isDone }?.formattedTime() ?: "--:--",
+            headerImageKey = customization.exercisesHeaderImageKey,
+            headerSizeDp = customization.headerCircleSizeDp,
+            taskCircleSizeDp = customization.taskCircleSizeDp,
+            iconShape = customization.taskIconShape,
+            ringColor = ringColor,
+            navigationSoundEnabled = navigationSoundEnabled,
+            onHeaderImageClick = {
+              NavigationSoundPlayer.playToggle(navigationSoundEnabled)
+              showHeaderMediaPicker = true
+            },
+            onTaskSizeChange = onChangeTaskCircleSize,
           )
         }
       }
@@ -333,29 +343,20 @@ fun ExerciseShellPage(
             ExerciseTaskCard(
               item = exercise,
               archetype = archetype,
+              language = customization.language,
               strings = strings,
+              taskCircleSize = customization.taskCircleSizeDp.dp,
+              iconShape = customization.taskIconShape,
+              fillLineStyle = customization.taskFillLineStyle,
+              fillLineColor = fillLineColor,
               isDragging = isDragging,
-              dragAndDropEnabled = dragAndDropEnabled,
-              dragHandleModifier =
-                Modifier.pointerInput(exercise.id, dragAndDropEnabled) {
-                  if (!latestDragEnabled) return@pointerInput
-                  detectDragGestures(
-                    onDragStart = {
-                      draggedId = exercise.id
-                      dragOffsetY = 0f
-                      NavigationSoundPlayer.playReorder(latestSoundEnabled)
-                    },
-                    onDragEnd = { finishDrag() },
-                    onDragCancel = { finishDrag() },
-                    onDrag = { change, dragAmount ->
-                      change.consume()
-                      handleDragDelta(exercise.id, dragAmount.y)
-                    },
-                  )
-                },
               onCircleClick = {
                 NavigationSoundPlayer.playToggle(navigationSoundEnabled)
-                launchCirclePicker(exercise)
+                mediaPickerTargetExercise = exercise
+              },
+              onRepeatDaysClick = {
+                NavigationSoundPlayer.playToggle(navigationSoundEnabled)
+                repeatDaysTargetExercise = exercise
               },
               onCardClick = {
                 NavigationSoundPlayer.playNavigate(navigationSoundEnabled)
@@ -392,6 +393,52 @@ fun ExerciseShellPage(
       )
     }
   }
+
+  val targetEx = mediaPickerTargetExercise
+  if (targetEx != null) {
+    MediaIconPickerDialog(
+      currentKey = targetEx.imagePath,
+      language = customization.language,
+      strings = strings,
+      iconShape = customization.taskIconShape,
+      onSelectKey = { newKey ->
+        onChangeCircleImageKey(targetEx, newKey)
+        mediaPickerTargetExercise = null
+      },
+      onDismiss = { mediaPickerTargetExercise = null },
+    )
+  }
+
+  if (showHeaderMediaPicker) {
+    MediaIconPickerDialog(
+      currentKey = customization.exercisesHeaderImageKey,
+      language = customization.language,
+      strings = strings,
+      iconShape = customization.taskIconShape,
+      allowReset = false,
+      onSelectKey = { newKey ->
+        if (!newKey.isNullOrBlank()) {
+          onChangeHeaderImageKey(newKey)
+        }
+        showHeaderMediaPicker = false
+      },
+      onDismiss = { showHeaderMediaPicker = false },
+    )
+  }
+
+  val daysTarget = repeatDaysTargetExercise
+  if (daysTarget != null) {
+    RepeatDaysPickerDialog(
+      exerciseName = daysTarget.name,
+      initialDays = daysTarget.repeatDaysSet(),
+      strings = strings,
+      onDismiss = { repeatDaysTargetExercise = null },
+      onSave = { updatedDays ->
+        onUpdateRepeatDays(daysTarget, updatedDays)
+        repeatDaysTargetExercise = null
+      },
+    )
+  }
 }
 
 @Composable
@@ -402,179 +449,139 @@ private fun ExerciseHeaderSection(
   totalCount: Int,
   progress: Float,
   nextExerciseTime: String,
+  headerImageKey: String,
+  headerSizeDp: Int,
+  taskCircleSizeDp: Int,
+  iconShape: TaskIconShape,
+  ringColor: Color,
+  navigationSoundEnabled: Boolean,
+  onHeaderImageClick: () -> Unit,
+  onTaskSizeChange: (Int) -> Unit,
 ) {
   val extended = LocalPulseExtended.current
   val colors = MaterialTheme.colorScheme
 
   when (archetype) {
-    StyleLayoutArchetype.KINETIC_STACK -> {
-      Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.Bottom,
-      ) {
-        Column(modifier = Modifier.weight(1f)) {
-          Text(
-            text = if (extended.blueprint.uppercaseLabels) strings.todayWorkoutsTitle.uppercase() else strings.todayWorkoutsTitle,
-            style = MaterialTheme.typography.headlineMedium,
-            color = colors.onBackground,
-          )
-          Text(text = strings.exercisesPageSubtitle, style = MaterialTheme.typography.bodyMedium, color = extended.mutedText)
-        }
-        Text(
-          text = "$doneCount / $totalCount ${strings.doneCountSuffix}",
-          style = MaterialTheme.typography.labelMedium,
-          color = colors.primary,
-        )
-      }
-      Spacer(modifier = Modifier.height(10.dp))
-      Box(
-        modifier = Modifier
-          .fillMaxWidth()
-          .height(10.dp)
-          .clip(extended.tileShape)
-          .background(colors.surfaceVariant)
-      ) {
-        Box(
-          modifier = Modifier
-            .fillMaxWidth(progress)
-            .height(10.dp)
-            .clip(extended.tileShape)
-            .background(colors.primary)
-        )
-      }
-    }
-
     StyleLayoutArchetype.NORDIC_AIRY -> {
       Column(modifier = Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-        CircularArcGauge(
+        HeaderProgressImageCircle(
+          imageKey = headerImageKey,
           progress = progress,
-          label = "${(progress * 100).toInt()}%",
-          size = 82.dp,
-          strokeWidth = 8.dp,
+          headerSizeDp = headerSizeDp,
+          taskCircleSizeDp = taskCircleSizeDp,
+          iconShape = iconShape,
+          ringColor = ringColor,
+          fallbackIcon = extended.workoutIcon,
+          contentDescription = strings.exercisesHeaderImageLabel,
+          taskSizeLabel = strings.taskSizeShortLabel,
+          navigationSoundEnabled = navigationSoundEnabled,
+          onInnerImageClick = onHeaderImageClick,
+          onTaskSizeChange = onTaskSizeChange,
+          testTag = "exercises_header_progress_circle",
         )
-        Spacer(modifier = Modifier.height(10.dp))
+        Spacer(modifier = Modifier.height(8.dp))
         Text(text = strings.todayWorkoutsTitle, style = MaterialTheme.typography.headlineMedium, color = colors.onBackground)
         Text(
-          text = "$doneCount / $totalCount ${strings.doneCountSuffix}",
-          style = MaterialTheme.typography.bodyMedium,
+          text = "$doneCount / $totalCount ${strings.doneCountSuffix} · ${strings.dragGreenRingHint}",
+          style = MaterialTheme.typography.bodySmall,
           color = extended.mutedText,
+          textAlign = TextAlign.Center,
         )
       }
     }
 
-    StyleLayoutArchetype.EDITORIAL_HERO -> {
+    StyleLayoutArchetype.BENTO_GRID -> {
       Surface(
         modifier = Modifier.fillMaxWidth().border(1.dp, extended.subtleBorder, extended.cardShape),
         shape = extended.cardShape,
         color = colors.surface,
       ) {
         Row(
-          modifier = Modifier.padding(18.dp),
-          horizontalArrangement = Arrangement.SpaceBetween,
+          modifier = Modifier.padding(14.dp),
           verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-          Column(modifier = Modifier.weight(1f)) {
-            Text(text = strings.exercisesTab, style = MaterialTheme.typography.labelMedium, color = colors.primary)
-            Text(text = strings.todayWorkoutsTitle, style = MaterialTheme.typography.headlineMedium, color = colors.onSurface)
+          HeaderProgressImageCircle(
+            imageKey = headerImageKey,
+            progress = progress,
+            headerSizeDp = headerSizeDp,
+            taskCircleSizeDp = taskCircleSizeDp,
+            iconShape = iconShape,
+            ringColor = ringColor,
+            fallbackIcon = extended.workoutIcon,
+            contentDescription = strings.exercisesHeaderImageLabel,
+            taskSizeLabel = strings.taskSizeShortLabel,
+            navigationSoundEnabled = navigationSoundEnabled,
+            onInnerImageClick = onHeaderImageClick,
+            onTaskSizeChange = onTaskSizeChange,
+            testTag = "exercises_header_progress_circle",
+          )
+          Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(text = strings.todayWorkoutsTitle, style = MaterialTheme.typography.titleLarge, color = colors.onSurface)
             Text(
               text = "$doneCount / $totalCount ${strings.doneCountSuffix}",
-              style = MaterialTheme.typography.bodyMedium,
+              style = MaterialTheme.typography.labelLarge,
+              fontWeight = FontWeight.Bold,
+              color = ringColor,
+            )
+            Text(
+              text = "$nextExerciseTime · ${strings.dragGreenRingHint}",
+              style = MaterialTheme.typography.bodySmall,
               color = extended.mutedText,
             )
           }
-          CircularArcGauge(progress = progress, label = "$doneCount/$totalCount", size = 66.dp, strokeWidth = 6.dp)
         }
       }
     }
 
-    StyleLayoutArchetype.EMBER_STRIPE -> {
-      Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-      ) {
-        Text(
-          text = strings.todayWorkoutsTitle.uppercase(),
-          style = MaterialTheme.typography.headlineMedium,
-          color = colors.onBackground,
-        )
-        Text(text = "$doneCount/$totalCount", style = MaterialTheme.typography.titleMedium, color = colors.primary)
-      }
-      Spacer(modifier = Modifier.height(10.dp))
-      Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        repeat(5) { idx ->
-          val filled = progress > 0f && (idx + 1) / 5f <= progress + 0.05f
-          Box(
-            modifier = Modifier
-              .weight(1f)
-              .height(11.dp)
-              .clip(extended.tileShape)
-              .background(if (filled) colors.primary else colors.surfaceVariant)
-          )
-        }
-      }
-    }
-
-    StyleLayoutArchetype.BENTO_GRID -> {
-      Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Surface(
-          modifier = Modifier.weight(1f).border(1.dp, extended.subtleBorder, extended.cardShape),
-          shape = extended.cardShape,
-          color = colors.surface,
-        ) {
-          Row(
-            modifier = Modifier.padding(14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-          ) {
-            CircularArcGauge(progress = progress, label = "$doneCount/$totalCount", size = 54.dp, strokeWidth = 5.dp)
-            Column {
-              Text(text = strings.todayWorkoutsTitle, style = MaterialTheme.typography.labelMedium, color = colors.onSurface)
-              Text(text = strings.doneCountSuffix, style = MaterialTheme.typography.bodyMedium, color = extended.mutedText)
-            }
-          }
-        }
-        Surface(
-          modifier = Modifier.weight(0.75f).border(1.dp, extended.subtleBorder, extended.cardShape),
-          shape = extended.cardShape,
-          color = colors.primary.copy(alpha = 0.12f),
-        ) {
-          Column(
-            modifier = Modifier.padding(14.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center,
-          ) {
-            extended.notifyIcon?.let { icon ->
-              Icon(imageVector = icon, contentDescription = null, tint = colors.primary)
-            }
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(text = nextExerciseTime, style = MaterialTheme.typography.labelMedium, color = colors.primary, fontWeight = FontWeight.Bold)
-          }
-        }
-      }
-    }
-
-    StyleLayoutArchetype.BIO_RADIAL -> {
+    else -> {
       Surface(
-        modifier = Modifier.fillMaxWidth().border(1.dp, colors.primary.copy(alpha = 0.35f), extended.cardShape),
+        modifier = Modifier
+          .fillMaxWidth()
+          .border(1.dp, ringColor.copy(alpha = 0.35f), extended.cardShape),
         shape = extended.cardShape,
         color = colors.surface,
       ) {
         Row(
-          modifier = Modifier.padding(16.dp),
+          modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+          horizontalArrangement = Arrangement.SpaceBetween,
           verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-          CircularArcGauge(progress = progress, label = "${(progress * 100).toInt()}%", size = 72.dp, strokeWidth = 7.dp)
-          Column(modifier = Modifier.weight(1f)) {
-            Text(text = strings.todayWorkoutsTitle.uppercase(), style = MaterialTheme.typography.titleLarge, color = colors.primary)
+          Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(
-              text = "$doneCount / $totalCount ${strings.doneCountSuffix}",
-              style = MaterialTheme.typography.bodyMedium,
+              text = if (extended.blueprint.uppercaseLabels) strings.todayWorkoutsTitle.uppercase() else strings.todayWorkoutsTitle,
+              style = MaterialTheme.typography.headlineSmall,
+              fontWeight = FontWeight.Bold,
               color = colors.onSurface,
             )
+            Text(
+              text = "$doneCount / $totalCount ${strings.doneCountSuffix}",
+              style = MaterialTheme.typography.labelLarge,
+              fontWeight = FontWeight.Bold,
+              color = ringColor,
+            )
+            Text(
+              text = strings.exercisesPageSubtitle,
+              style = MaterialTheme.typography.bodySmall,
+              color = extended.mutedText,
+            )
           }
+          Spacer(modifier = Modifier.width(12.dp))
+          HeaderProgressImageCircle(
+            imageKey = headerImageKey,
+            progress = progress,
+            headerSizeDp = headerSizeDp,
+            taskCircleSizeDp = taskCircleSizeDp,
+            iconShape = iconShape,
+            ringColor = ringColor,
+            fallbackIcon = extended.workoutIcon,
+            contentDescription = strings.exercisesHeaderImageLabel,
+            taskSizeLabel = strings.taskSizeShortLabel,
+            navigationSoundEnabled = navigationSoundEnabled,
+            onInnerImageClick = onHeaderImageClick,
+            onTaskSizeChange = onTaskSizeChange,
+            testTag = "exercises_header_progress_circle",
+          )
         }
       }
     }
@@ -585,17 +592,21 @@ private fun ExerciseHeaderSection(
 private fun ExerciseTaskCard(
   item: ExerciseEntity,
   archetype: StyleLayoutArchetype,
+  language: AppLanguage,
   strings: AppStrings,
+  taskCircleSize: Dp,
+  iconShape: TaskIconShape,
+  fillLineStyle: TaskFillLineStyle,
+  fillLineColor: Color,
   isDragging: Boolean,
-  dragAndDropEnabled: Boolean,
-  dragHandleModifier: Modifier,
   onCircleClick: () -> Unit,
+  onRepeatDaysClick: () -> Unit,
   onCardClick: () -> Unit,
   onToggleDone: () -> Unit,
 ) {
   val extended = LocalPulseExtended.current
   val colors = MaterialTheme.colorScheme
-  val activeDays = item.repeatDaysSet()
+  val daysCount = item.repeatDaysSet().size
 
   Surface(
     modifier = Modifier
@@ -606,7 +617,7 @@ private fun ExerciseTaskCard(
         } else if (extended.blueprint.usesBorderedCards) {
           Modifier.border(
             width = 1.dp,
-            color = if (item.isDone) colors.primary.copy(alpha = 0.65f) else extended.subtleBorder,
+            color = if (item.isDone) fillLineColor.copy(alpha = 0.65f) else extended.subtleBorder,
             shape = extended.cardShape,
           )
         } else {
@@ -626,44 +637,27 @@ private fun ExerciseTaskCard(
           modifier = Modifier
             .width(7.dp)
             .fillMaxHeight()
-            .background(if (item.isDone) colors.primary else colors.secondary.copy(alpha = 0.4f))
+            .background(if (item.isDone) fillLineColor else colors.secondary.copy(alpha = 0.4f))
         )
       }
 
-      Column(modifier = Modifier.padding(16.dp).weight(1f)) {
+      Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp).weight(1f)) {
         Row(
           modifier = Modifier.fillMaxWidth(),
           verticalAlignment = Alignment.CenterVertically,
           horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-          if (dragAndDropEnabled) {
-            Box(
-              modifier = dragHandleModifier
-                .size(34.dp)
-                .clip(CircleShape)
-                .background(colors.surfaceVariant.copy(alpha = 0.7f))
-                .testTag("exercise_drag_handle_${item.id}"),
-              contentAlignment = Alignment.Center,
-            ) {
-              Icon(
-                imageVector = Icons.Rounded.DragIndicator,
-                contentDescription = strings.dragHandleHint,
-                tint = if (isDragging) colors.primary else extended.mutedText,
-                modifier = Modifier.size(18.dp),
-              )
-            }
-          }
-
           TaskCircleAvatar(
             imagePath = item.imagePath,
             fallbackIcon = extended.workoutIcon,
             contentDescription = "${item.name} · ${strings.tapCircleImageHint}",
             onClick = onCircleClick,
-            size = 52.dp,
+            size = taskCircleSize,
+            iconShape = iconShape,
             testTag = "exercise_circle_image_${item.id}",
           )
 
-          Column(modifier = Modifier.weight(1f)) {
+          Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
               text = if (extended.blueprint.uppercaseLabels) item.name.uppercase() else item.name,
               style = MaterialTheme.typography.titleMedium,
@@ -676,6 +670,33 @@ private fun ExerciseTaskCard(
             )
           }
 
+          // Single grouped Days-of-Week icon button (replaces separate day dots)
+          Row(
+            modifier = Modifier
+              .defaultMinSize(minHeight = 40.dp)
+              .clip(RoundedCornerShape(12.dp))
+              .background(colors.primary.copy(alpha = 0.14f))
+              .border(1.dp, colors.primary.copy(alpha = 0.35f), RoundedCornerShape(12.dp))
+              .clickable(onClick = onRepeatDaysClick)
+              .padding(horizontal = 8.dp, vertical = 6.dp)
+              .testTag("exercise_repeat_days_icon_${item.id}"),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+          ) {
+            Icon(
+              imageVector = Icons.Rounded.DateRange,
+              contentDescription = strings.repeatDaysLabel,
+              tint = colors.primary,
+              modifier = Modifier.size(16.dp),
+            )
+            Text(
+              text = if (language == AppLanguage.AR) "$daysCount ي" else "${daysCount}d",
+              style = MaterialTheme.typography.labelMedium,
+              fontWeight = FontWeight.Bold,
+              color = colors.primary,
+            )
+          }
+
           CircularDoneToggle(
             done = item.isDone,
             onClick = onToggleDone,
@@ -684,12 +705,17 @@ private fun ExerciseTaskCard(
         }
 
         if (archetype == StyleLayoutArchetype.EDITORIAL_HERO) {
-          Spacer(modifier = Modifier.height(10.dp))
+          Spacer(modifier = Modifier.height(8.dp))
           HorizontalDivider(color = colors.primary.copy(alpha = 0.16f))
         }
 
         Spacer(modifier = Modifier.height(10.dp))
-        RepeatDaysDots(dayLabels = strings.dayLabels, activeDays = activeDays)
+        TaskProgressFillLine(
+          isCompleted = item.isDone,
+          style = fillLineStyle,
+          color = fillLineColor,
+          modifier = Modifier.testTag("exercise_fill_line_${item.id}"),
+        )
       }
     }
   }
@@ -703,7 +729,7 @@ private fun CircularDoneToggle(done: Boolean, onClick: () -> Unit, testTag: Stri
 
   Box(
     modifier = Modifier
-      .size(46.dp)
+      .size(44.dp)
       .clip(CircleShape)
       .background(if (done) colors.primary else colors.surfaceVariant)
       .border(
@@ -733,32 +759,3 @@ private fun CircularDoneToggle(done: Boolean, onClick: () -> Unit, testTag: Stri
   }
 }
 
-@Composable
-private fun RepeatDaysDots(dayLabels: List<String>, activeDays: Set<Int>) {
-  val colors = MaterialTheme.colorScheme
-  val extended = LocalPulseExtended.current
-  Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-    dayLabels.forEachIndexed { idx, label ->
-      val active = idx in activeDays
-      Box(
-        modifier = Modifier
-          .size(28.dp)
-          .clip(CircleShape)
-          .background(if (active) colors.primary else colors.surfaceVariant)
-          .border(
-            width = if (active) 0.dp else 1.dp,
-            color = if (active) Color.Transparent else extended.subtleBorder,
-            shape = CircleShape,
-          ),
-        contentAlignment = Alignment.Center,
-      ) {
-        Text(
-          text = label,
-          fontSize = 10.sp,
-          fontWeight = FontWeight.Bold,
-          color = if (active) colors.onPrimary else extended.mutedText,
-        )
-      }
-    }
-  }
-}
