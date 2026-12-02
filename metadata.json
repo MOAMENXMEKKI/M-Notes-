@@ -1,0 +1,6 @@
+{
+  "name": "M Notes",
+  "description": "M Notes: exercise reminders with push notifications, supplies checklist, drag-and-drop reordering, navigation sounds, and customizable themes.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

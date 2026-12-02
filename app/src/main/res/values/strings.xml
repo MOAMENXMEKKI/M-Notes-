@@ -1,0 +1,8 @@
+<resources>
+    <string name="app_name">M Notes</string>
+    <string name="style_gallery_title">Choose Your Style</string>
+    <string name="style_gallery_subtitle">Swipe left or right to compare all 3 directions</string>
+    <string name="style_gallery_hint">Reply in chat with 1, 2, or 3 to start Step 1</string>
+    <string name="tap_to_zoom">Tap image to expand</string>
+    <string name="close_preview">Close fullscreen preview</string>
+</resources>
