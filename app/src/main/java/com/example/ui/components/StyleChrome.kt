@@ -540,7 +540,7 @@ fun TaskCircleAvatar(
       }
       hasValidFile -> {
         AsyncImage(
-          model = File(imagePath!!),
+          model = File(imagePath),
           contentDescription = contentDescription,
           modifier = Modifier.fillMaxSize().clip(clipShape),
           contentScale = ContentScale.Crop,

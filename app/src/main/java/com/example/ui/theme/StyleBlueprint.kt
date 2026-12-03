@@ -1,8 +1,11 @@
 package com.example.ui.theme
 
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.DirectionsBike
 import androidx.compose.material.icons.automirrored.filled.DirectionsRun
+import androidx.compose.material.icons.automirrored.outlined.DirectionsBike
 import androidx.compose.material.icons.automirrored.outlined.DirectionsRun
+import androidx.compose.material.icons.automirrored.rounded.DirectionsBike
 import androidx.compose.material.icons.automirrored.rounded.DirectionsRun
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Bolt
@@ -10,7 +13,6 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Checklist
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.DirectionsBike
 import androidx.compose.material.icons.filled.DoneAll
 import androidx.compose.material.icons.filled.FitnessCenter
 import androidx.compose.material.icons.filled.Inventory2
@@ -32,7 +34,6 @@ import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Checklist
 import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.DirectionsBike
 import androidx.compose.material.icons.outlined.DoneAll
 import androidx.compose.material.icons.outlined.FitnessCenter
 import androidx.compose.material.icons.outlined.Inventory2
@@ -54,7 +55,6 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Checklist
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.DirectionsBike
 import androidx.compose.material.icons.rounded.DoneAll
 import androidx.compose.material.icons.rounded.FitnessCenter
 import androidx.compose.material.icons.rounded.Inventory2
@@ -185,7 +185,7 @@ fun blueprintFor(preset: ThemeStylePreset): StyleBlueprint =
         archetype = StyleLayoutArchetype.BENTO_GRID,
         icons =
           StyleIconBundle(
-            workout = IconTrio(Icons.Rounded.DirectionsBike, Icons.Outlined.DirectionsBike, Icons.Filled.DirectionsBike),
+            workout = IconTrio(Icons.AutoMirrored.Rounded.DirectionsBike, Icons.AutoMirrored.Outlined.DirectionsBike, Icons.AutoMirrored.Filled.DirectionsBike),
             supplies = IconTrio(Icons.Rounded.Checklist, Icons.Outlined.Checklist, Icons.Filled.Checklist),
             notify = IconTrio(Icons.Rounded.NotificationsActive, Icons.Outlined.NotificationsActive, Icons.Filled.NotificationsActive),
             done = IconTrio(Icons.Rounded.CheckCircle, Icons.Outlined.CheckCircle, Icons.Filled.CheckCircle),

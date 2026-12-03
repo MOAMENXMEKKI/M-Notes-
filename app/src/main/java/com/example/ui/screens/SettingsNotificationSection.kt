@@ -24,11 +24,11 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Fullscreen
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.NotificationsActive
-import androidx.compose.material.icons.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.Vibration
@@ -129,8 +129,11 @@ fun SettingsNotificationSection(
           putExtra(RingtoneManager.EXTRA_RINGTONE_EXISTING_URI, existingUri)
         }
       }
-    runCatching { ringtonePickerLauncher.launch(pickerIntent) }
-    Unit
+    try {
+      ringtonePickerLauncher.launch(pickerIntent)
+    } catch (_: Exception) {
+      // Ignore if device lacks a ringtone picker activity
+    }
   }
 
   Surface(
@@ -574,7 +577,7 @@ fun SettingsNotificationSection(
             modifier = Modifier.weight(1f),
           )
           Icon(
-            imageVector = Icons.Rounded.OpenInNew,
+            imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
             contentDescription = null,
             tint = colors.error,
             modifier = Modifier.size(18.dp),

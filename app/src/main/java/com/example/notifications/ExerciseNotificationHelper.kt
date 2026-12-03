@@ -277,7 +277,16 @@ object ExerciseNotificationHelper {
       builder.setFullScreenIntent(fullScreenPendingIntent, true)
     }
 
-    NotificationManagerCompat.from(context).notify(exerciseId, builder.build())
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+      ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) ==
+        PackageManager.PERMISSION_GRANTED
+    ) {
+      try {
+        NotificationManagerCompat.from(context).notify(exerciseId, builder.build())
+      } catch (_: SecurityException) {
+        // Ignored when system notification permission is revoked concurrently
+      }
+    }
 
     if (
       !forceLaunchOverlay &&

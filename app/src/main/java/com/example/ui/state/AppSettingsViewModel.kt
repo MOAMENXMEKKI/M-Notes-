@@ -24,7 +24,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
-class AppSettingsViewModel @JvmOverloads constructor(
+class AppSettingsViewModel(
   application: Application,
 ) : AndroidViewModel(application) {
   private val repository = UserPreferencesRepository(application.applicationContext)
