@@ -27,13 +27,20 @@ jobs:
       - name: Install Android SDK 36.1 & accept licenses
         run: |
           SDK_ROOT="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
-          SDKMANAGER=$(find "$SDK_ROOT" -name "sdkmanager" -type f | head -n 1)
+          if [ -x "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" ]; then
+            SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+          else
+            SDKMANAGER=$(find "$SDK_ROOT" -path "*cmdline-tools*" -name "sdkmanager" -type f | head -n 1)
+          fi
+          if [ -z "$SDKMANAGER" ]; then
+            SDKMANAGER=$(find "$SDK_ROOT" -name "sdkmanager" -type f | head -n 1)
+          fi
           if [ -z "$SDKMANAGER" ]; then
             echo "sdkmanager not found under $SDK_ROOT"
             exit 1
           fi
           yes | "$SDKMANAGER" --licenses >/dev/null 2>&1 || true
-          "$SDKMANAGER" "platform-tools" "platforms;android-36.1" "build-tools;36.0.0"
+          "$SDKMANAGER" "platform-tools" "platforms;android-36" "platforms;android-36.1" "build-tools;36.0.0"
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v5
@@ -58,8 +65,21 @@ jobs:
             fi
           fi
 
+      - name: Run unit tests
+        run: |
+          gradle :app:testDebugUnitTest \
+            --tests "com.example.ExampleUnitTest" \
+            --tests "com.example.MNotesLogicTest" \
+            --no-daemon --no-configuration-cache --no-build-cache --console=plain
+
       - name: Build M Notes APK
-        run: gradle assembleDebug --no-daemon --no-configuration-cache --stacktrace
+        run: |
+          set -o pipefail
+          if ! gradle assembleDebug --no-daemon --no-configuration-cache --no-build-cache --console=plain --stacktrace 2>&1 | tee build.log; then
+            echo "=== FAILURE SUMMARY ==="
+            grep -n -C 5 -E "^FAILURE:|^> Task .* FAILED|^e: " build.log | head -n 80 || true
+            exit 1
+          fi
 
       - name: Prepare release APK artifact
         run: |

@@ -94,36 +94,49 @@ class FirestoreBackupRepository(
     auth.currentUser?.uid
       ?: throw IllegalStateException("User must be signed in with Google before accessing Firestore.")
 
-  fun normalizePhone(raw: String): String {
-    val trimmed = raw.trim()
-    if (trimmed.isEmpty()) return ""
-    val hasPlus = trimmed.startsWith("+")
-    val digits = trimmed.filter { it.isDigit() }
-    return if (hasPlus && digits.isNotEmpty()) "+$digits" else digits
-  }
+  fun normalizePhone(raw: String): String = Companion.normalizePhone(raw)
 
   fun deriveVaultId(
     usePhoneChannel: Boolean,
     identifier: String,
     secretCode: String,
-  ): String {
-    val channel = if (usePhoneChannel) "phone" else "gmail"
-    val cleanId =
-      if (usePhoneChannel) normalizePhone(identifier)
-      else identifier.trim().lowercase()
-    val payload = "mnotes:v1:$channel:$cleanId:${secretCode.trim()}"
-    val digest = MessageDigest.getInstance("SHA-256").digest(payload.toByteArray(Charsets.UTF_8))
-    return digest.joinToString("") { "%02x".format(it) }
-  }
+  ): String = Companion.deriveVaultId(usePhoneChannel, identifier, secretCode)
 
-  private fun maskIdentifier(usePhoneChannel: Boolean, identifier: String): String {
-    val clean = identifier.trim()
-    return if (usePhoneChannel) {
-      val digits = clean.filter { it.isDigit() }
-      if (digits.length >= 4) "***${digits.takeLast(4)}" else "Phone"
-    } else {
-      val at = clean.indexOf('@')
-      if (at > 1) "${clean.first()}***${clean.substring(at)}" else "Gmail"
+  private fun maskIdentifier(usePhoneChannel: Boolean, identifier: String): String =
+    Companion.maskIdentifier(usePhoneChannel, identifier)
+
+  companion object {
+    fun normalizePhone(raw: String): String {
+      val trimmed = raw.trim()
+      if (trimmed.isEmpty()) return ""
+      val hasPlus = trimmed.startsWith("+")
+      val digits = trimmed.filter { it.isDigit() }
+      return if (hasPlus && digits.isNotEmpty()) "+$digits" else digits
+    }
+
+    fun deriveVaultId(
+      usePhoneChannel: Boolean,
+      identifier: String,
+      secretCode: String,
+    ): String {
+      val channel = if (usePhoneChannel) "phone" else "gmail"
+      val cleanId =
+        if (usePhoneChannel) normalizePhone(identifier)
+        else identifier.trim().lowercase()
+      val payload = "mnotes:v1:$channel:$cleanId:${secretCode.trim()}"
+      val digest = MessageDigest.getInstance("SHA-256").digest(payload.toByteArray(Charsets.UTF_8))
+      return digest.joinToString("") { "%02x".format(it) }
+    }
+
+    fun maskIdentifier(usePhoneChannel: Boolean, identifier: String): String {
+      val clean = identifier.trim()
+      return if (usePhoneChannel) {
+        val digits = clean.filter { it.isDigit() }
+        if (digits.length >= 4) "***${digits.takeLast(4)}" else "Phone"
+      } else {
+        val at = clean.indexOf('@')
+        if (at > 1) "${clean.first()}***${clean.substring(at)}" else "Gmail"
+      }
     }
   }
 

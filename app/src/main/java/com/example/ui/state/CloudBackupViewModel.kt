@@ -48,7 +48,11 @@ class CloudBackupViewModel(
       ) { exercises, supplies, customization ->
         Triple(exercises, supplies, customization)
       }
-        .distinctUntilChanged()
+        .distinctUntilChanged { old, new ->
+          old.first == new.first &&
+            old.second == new.second &&
+            old.third.copy(lastBackupAtMillis = 0L) == new.third.copy(lastBackupAtMillis = 0L)
+        }
         .debounce(1800L)
         .collect { (exercises, supplies, customization) ->
           if (skipNextAutoSync) {
@@ -134,7 +138,7 @@ class CloudBackupViewModel(
               prefsRepository.applyRestoredSettingsMap(snapshot.settings)
             }
             if (snapshot.savedPhoneNumber.isNotBlank()) {
-              prefsRepository.setBackupRecoveryCredentials(snapshot.savedPhoneNumber, "")
+              prefsRepository.setBackupPhoneNumber(snapshot.savedPhoneNumber)
             }
             _backupState.value =
               BackupUiState.Restored("${snapshot.exercises.size} workouts, ${snapshot.supplies.size} supplies")

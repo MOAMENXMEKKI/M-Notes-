@@ -427,6 +427,10 @@ class UserPreferencesRepository(private val context: Context) {
     context.dataStore.edit { it[Keys.AUTO_BACKUP_ENABLED] = enabled }
   }
 
+  suspend fun setBackupPhoneNumber(phoneNumber: String) {
+    context.dataStore.edit { it[Keys.BACKUP_PHONE_NUMBER] = phoneNumber.trim() }
+  }
+
   suspend fun setBackupRecoveryCredentials(phoneNumber: String, secretCode: String) {
     context.dataStore.edit { prefs ->
       prefs[Keys.BACKUP_PHONE_NUMBER] = phoneNumber.trim()
