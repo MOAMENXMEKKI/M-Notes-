@@ -5,8 +5,12 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.preferences.AccentColorOption
 import com.example.data.preferences.AppLanguage
+import com.example.data.preferences.AppRefreshRate
 import com.example.data.preferences.CardShapeStyle
 import com.example.data.preferences.ColorSurfaceMode
+import com.example.data.preferences.NotificationDisplayMode
+import com.example.data.preferences.NotificationRingtoneMode
+import com.example.data.preferences.NotificationScreenPosition
 import com.example.data.preferences.ProgressColorOption
 import com.example.data.preferences.StyleIconMode
 import com.example.data.preferences.TaskFillLineStyle
@@ -20,7 +24,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
-class AppSettingsViewModel(application: Application) : AndroidViewModel(application) {
+class AppSettingsViewModel @JvmOverloads constructor(
+  application: Application,
+) : AndroidViewModel(application) {
   private val repository = UserPreferencesRepository(application.applicationContext)
 
   val customization: StateFlow<UserCustomization> =
@@ -70,6 +76,10 @@ class AppSettingsViewModel(application: Application) : AndroidViewModel(applicat
     viewModelScope.launch { repository.setDragAndDropEnabled(enabled) }
   }
 
+  fun setRefreshRate(rate: AppRefreshRate) {
+    viewModelScope.launch { repository.setRefreshRate(rate) }
+  }
+
   fun setExercisesHeaderImageKey(imageKey: String) {
     viewModelScope.launch { repository.setExercisesHeaderImageKey(imageKey) }
   }
@@ -100,5 +110,77 @@ class AppSettingsViewModel(application: Application) : AndroidViewModel(applicat
 
   fun setTaskFillLineColor(color: ProgressColorOption) {
     viewModelScope.launch { repository.setTaskFillLineColor(color) }
+  }
+
+  fun setTaskFrameWidthDp(widthDp: Int) {
+    viewModelScope.launch { repository.setTaskFrameWidthDp(widthDp) }
+  }
+
+  fun setTaskFrameFillEnabled(enabled: Boolean) {
+    viewModelScope.launch { repository.setTaskFrameFillEnabled(enabled) }
+  }
+
+  fun setTaskFrameColor(color: ProgressColorOption) {
+    viewModelScope.launch { repository.setTaskFrameColor(color) }
+  }
+
+  fun setShowTopHeaderCircle(show: Boolean) {
+    viewModelScope.launch { repository.setShowTopHeaderCircle(show) }
+  }
+
+  fun setShowSummaryHeaderCard(show: Boolean) {
+    viewModelScope.launch { repository.setShowSummaryHeaderCard(show) }
+  }
+
+  fun setShowTaskIcons(show: Boolean) {
+    viewModelScope.launch { repository.setShowTaskIcons(show) }
+  }
+
+  fun setShowRepeatDaysBadge(show: Boolean) {
+    viewModelScope.launch { repository.setShowRepeatDaysBadge(show) }
+  }
+
+  fun setShowBottomFillLine(show: Boolean) {
+    viewModelScope.launch { repository.setShowBottomFillLine(show) }
+  }
+
+  fun setShowQuickDeleteOnCards(show: Boolean) {
+    viewModelScope.launch { repository.setShowQuickDeleteOnCards(show) }
+  }
+
+  fun setNotificationDisplayMode(mode: NotificationDisplayMode) {
+    viewModelScope.launch { repository.setNotificationDisplayMode(mode) }
+  }
+
+  fun setNotificationPosition(position: NotificationScreenPosition) {
+    viewModelScope.launch { repository.setNotificationPosition(position) }
+  }
+
+  fun setNotificationRingtoneMode(mode: NotificationRingtoneMode) {
+    viewModelScope.launch { repository.setNotificationRingtoneMode(mode) }
+  }
+
+  fun setCustomRingtone(uri: String, name: String) {
+    viewModelScope.launch { repository.setCustomRingtone(uri, name) }
+  }
+
+  fun setPulsatingAlertSoundEnabled(enabled: Boolean) {
+    viewModelScope.launch { repository.setPulsatingAlertSoundEnabled(enabled) }
+  }
+
+  fun setAlertVibrationEnabled(enabled: Boolean) {
+    viewModelScope.launch { repository.setAlertVibrationEnabled(enabled) }
+  }
+
+  fun setAutoBackupEnabled(enabled: Boolean) {
+    viewModelScope.launch { repository.setAutoBackupEnabled(enabled) }
+  }
+
+  fun setBackupRecoveryCredentials(phoneNumber: String, secretCode: String) {
+    viewModelScope.launch { repository.setBackupRecoveryCredentials(phoneNumber, secretCode) }
+  }
+
+  fun markBackupSynced(timestampMillis: Long) {
+    viewModelScope.launch { repository.setLastBackupAtMillis(timestampMillis) }
   }
 }

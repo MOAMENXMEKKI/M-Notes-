@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -21,7 +20,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.GenericShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -44,12 +42,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -67,12 +65,13 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.example.audio.NavigationSoundPlayer
+import com.example.data.preferences.AppRefreshRate
 import com.example.data.preferences.ProgressColorOption
 import com.example.data.preferences.TaskFillLineStyle
 import com.example.data.preferences.TaskIconShape
+import com.example.ui.theme.LocalAppRefreshRate
 import com.example.ui.theme.LocalPulseExtended
 import com.example.ui.theme.StyleLayoutArchetype
 import java.io.File
@@ -90,6 +89,13 @@ fun resolveProgressColor(option: ProgressColorOption, styleAccent: Color): Color
     ProgressColorOption.SOLAR_GOLD -> Color(0xFFFFB830)
     ProgressColorOption.CORAL -> Color(0xFFFF6B4A)
     ProgressColorOption.ROSE_PINK -> Color(0xFFFF6EB4)
+  }
+
+fun springStiffnessFor(refreshRate: AppRefreshRate): Float =
+  when (refreshRate) {
+    AppRefreshRate.HZ_60 -> Spring.StiffnessLow
+    AppRefreshRate.HZ_90 -> Spring.StiffnessMediumLow
+    AppRefreshRate.HZ_120 -> Spring.StiffnessMedium
   }
 
 @Composable
@@ -241,17 +247,44 @@ private fun buildIrregularCirclePath(
 ): Path {
   val cx = width / 2f
   val cy = height / 2f
-  val baseR = (minOf(width, height) / 2f - inset).coerceAtLeast(1f) * 0.88f
+  val baseR = (minOf(width, height) / 2f - inset).coerceAtLeast(1f) * 0.87f
   val path = Path()
   val steps = 72
   for (i in 0..steps) {
-    // Start at top (-90 deg) so PathMeasure draws clockwise cleanly from the top
+    // Hand-sculpted asymmetrical multi-harmonic pebble circle starting at top (-90 deg)
     val angle = -PI / 2.0 + (2.0 * PI * i / steps)
     val harmonic =
       1.0 +
-        0.095 * cos(2.0 * angle - 0.55) +
-        0.060 * sin(3.0 * angle + 0.75) -
-        0.035 * cos(5.0 * angle + 0.25)
+        0.105 * cos(2.0 * angle - 0.65) +
+        0.068 * sin(3.0 * angle + 0.82) -
+        0.038 * cos(5.0 * angle + 0.25)
+    val r = (baseR * harmonic).toFloat()
+    val x = cx + r * cos(angle).toFloat()
+    val y = cy + r * sin(angle).toFloat()
+    if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+  }
+  path.close()
+  return path
+}
+
+private fun buildOrganicCirclePath(
+  width: Float,
+  height: Float,
+  inset: Float = 0f,
+): Path {
+  val cx = width / 2f
+  val cy = height / 2f
+  val baseR = (minOf(width, height) / 2f - inset).coerceAtLeast(1f) * 0.90f
+  val path = Path()
+  val steps = 72
+  for (i in 0..steps) {
+    // Flowing smooth biomorphic oval-blossom organic circle
+    val angle = -PI / 2.0 + (2.0 * PI * i / steps)
+    val harmonic =
+      1.0 +
+        0.075 * cos(3.0 * angle + 0.30) +
+        0.048 * sin(2.0 * angle - 0.45) +
+        0.025 * sin(4.0 * angle + 0.50)
     val r = (baseR * harmonic).toFloat()
     val x = cx + r * cos(angle).toFloat()
     val y = cy + r * sin(angle).toFloat()
@@ -289,19 +322,7 @@ private fun buildShapeContourPath(
       path.close()
     }
     TaskIconShape.IRREGULAR_CIRCLE -> return buildIrregularCirclePath(width, height, inset)
-    TaskIconShape.SQUIRCLE -> {
-      val cr = CornerRadius(minOf(w, h) * 0.28f)
-      path.addRoundRect(RoundRect(Rect(left, top, right, bottom), cr, cr, cr, cr))
-    }
-    TaskIconShape.LEAF -> {
-      val big = CornerRadius(minOf(w, h) * 0.48f)
-      val small = CornerRadius(minOf(w, h) * 0.14f)
-      path.addRoundRect(RoundRect(Rect(left, top, right, bottom), big, small, big, small))
-    }
-    TaskIconShape.ROUNDED_SQUARE -> {
-      val cr = CornerRadius(minOf(w, h) * 0.18f)
-      path.addRoundRect(RoundRect(Rect(left, top, right, bottom), cr, cr, cr, cr))
-    }
+    TaskIconShape.ORGANIC_CIRCLE -> return buildOrganicCirclePath(width, height, inset)
   }
   return path
 }
@@ -311,26 +332,20 @@ val IrregularCircleShape: Shape =
     addPath(buildIrregularCirclePath(size.width, size.height, inset = 0f))
   }
 
+val OrganicCircleShape: Shape =
+  GenericShape { size, _ ->
+    addPath(buildOrganicCirclePath(size.width, size.height, inset = 0f))
+  }
+
 fun resolveTaskIconShape(shapeType: TaskIconShape): Shape =
   when (shapeType) {
     TaskIconShape.CIRCLE -> CircleShape
     TaskIconShape.IRREGULAR_CIRCLE -> IrregularCircleShape
-    TaskIconShape.SQUIRCLE -> RoundedCornerShape(28)
-    TaskIconShape.LEAF ->
-      RoundedCornerShape(
-        topStartPercent = 48,
-        topEndPercent = 14,
-        bottomEndPercent = 48,
-        bottomStartPercent = 14,
-      )
-    TaskIconShape.ROUNDED_SQUARE -> RoundedCornerShape(18)
+    TaskIconShape.ORGANIC_CIRCLE -> OrganicCircleShape
   }
 
 /**
- * Interactive top progress shape containing a customizable Pixar/device image.
- * - Tapping the inner image opens the Pixar exercise folder & device gallery picker.
- * - Dragging the outer colored ring resizes the task icons below (38..76dp), showing a temporary
- *   live size indicator while dragging; top image size is configured via the bar in Settings.
+ * Interactive top progress shape containing a customizable Men-Only Pixar/device image.
  */
 @Composable
 fun HeaderProgressImageCircle(
@@ -349,12 +364,17 @@ fun HeaderProgressImageCircle(
   modifier: Modifier = Modifier,
   testTag: String = "header_progress_circle",
 ) {
+  val refreshRate = LocalAppRefreshRate.current
   val outerSize = (headerSizeDp.coerceIn(64, 136)).dp
   val strokeWidth = (headerSizeDp * 0.10f).coerceIn(6.5f, 11f).dp
   val innerSize = outerSize - strokeWidth * 2 - 8.dp
   val animatedProgress by animateFloatAsState(
     targetValue = progress.coerceIn(0f, 1f),
-    animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy),
+    animationSpec =
+      spring(
+        dampingRatio = Spring.DampingRatioMediumBouncy,
+        stiffness = springStiffnessFor(refreshRate),
+      ),
     label = "header_ring_progress",
   )
 
@@ -444,7 +464,6 @@ fun HeaderProgressImageCircle(
         }
       }
 
-      // Inner customizable Pixar/photo avatar clipped to the selected shape
       TaskCircleAvatar(
         imagePath = imageKey,
         fallbackIcon = fallbackIcon,
@@ -458,7 +477,6 @@ fun HeaderProgressImageCircle(
       )
     }
 
-    // Only show live size indicator while dragging the outer colored ring
     if (isDraggingRing) {
       Box(
         modifier = Modifier
@@ -570,8 +588,106 @@ fun TaskCircleAvatar(
 }
 
 /**
+ * Controllable card frame around each exercise or supply task card.
+ * Supports frame width (0..5dp), custom frame color, and animated perimeter + tint fill when completed!
+ */
+@Composable
+fun TaskFrameCardSurface(
+  isCompleted: Boolean,
+  isDragging: Boolean,
+  frameWidthDp: Int,
+  frameFillEnabled: Boolean,
+  frameColor: Color,
+  cardShape: Shape,
+  shadowElevation: Dp,
+  tonalElevation: Dp,
+  onClick: () -> Unit,
+  modifier: Modifier = Modifier,
+  content: @Composable () -> Unit,
+) {
+  val colors = MaterialTheme.colorScheme
+  val extended = LocalPulseExtended.current
+  val refreshRate = LocalAppRefreshRate.current
+  val pathMeasure = remember { PathMeasure() }
+
+  val fillProgress by animateFloatAsState(
+    targetValue = if (isCompleted && frameFillEnabled) 1f else 0f,
+    animationSpec =
+      spring(
+        dampingRatio = Spring.DampingRatioNoBouncy,
+        stiffness = springStiffnessFor(refreshRate),
+      ),
+    label = "task_card_frame_fill",
+  )
+
+  val tintAlpha by animateFloatAsState(
+    targetValue = if (isCompleted && frameFillEnabled) 0.11f else 0f,
+    animationSpec = spring(stiffness = springStiffnessFor(refreshRate)),
+    label = "task_card_tint_alpha",
+  )
+
+  Surface(
+    modifier = modifier
+      .fillMaxWidth()
+      .drawWithContent {
+        drawContent()
+        if (tintAlpha > 0.005f) {
+          drawRoundRect(
+            color = frameColor.copy(alpha = tintAlpha),
+            cornerRadius = CornerRadius(22.dp.toPx(), 22.dp.toPx()),
+          )
+        }
+        val activeStrokeWidth = if (isDragging) 2.5.dp.toPx() else frameWidthDp.coerceIn(0, 5).dp.toPx()
+        if (activeStrokeWidth > 0f) {
+          val half = activeStrokeWidth / 2f
+          val framePath = Path().apply {
+            val cr = CornerRadius(22.dp.toPx(), 22.dp.toPx())
+            addRoundRect(
+              RoundRect(
+                rect = Rect(half, half, size.width - half, size.height - half),
+                topLeft = cr,
+                topRight = cr,
+                bottomRight = cr,
+                bottomLeft = cr,
+              )
+            )
+          }
+          // Base frame border
+          val baseFrameColor =
+            if (isDragging) colors.primary
+            else if (frameFillEnabled) frameColor.copy(alpha = 0.28f)
+            else extended.subtleBorder
+          drawPath(
+            path = framePath,
+            color = baseFrameColor,
+            style = Stroke(width = activeStrokeWidth, cap = StrokeCap.Round, join = StrokeJoin.Round),
+          )
+          // Animated completion fill around the frame perimeter
+          if (fillProgress > 0.01f && !isDragging) {
+            pathMeasure.setPath(framePath, false)
+            val totalLen = pathMeasure.length
+            val activeLen = (totalLen * fillProgress).coerceIn(0f, totalLen)
+            val seg = Path()
+            pathMeasure.getSegment(0f, activeLen, seg, true)
+            drawPath(
+              path = seg,
+              color = frameColor,
+              style = Stroke(width = activeStrokeWidth * 1.15f, cap = StrokeCap.Round, join = StrokeJoin.Round),
+            )
+          }
+        }
+      }
+      .clickable(onClick = onClick),
+    shape = cardShape,
+    color = colors.surface,
+    shadowElevation = shadowElevation,
+    tonalElevation = tonalElevation,
+    content = content,
+  )
+}
+
+/**
  * Completion fill line placed along the bottom of every exercise or supply task card.
- * Supports Smooth (sleek flush bar) and Raised (3D tactile raised bar with specular shine & shadow).
  */
 @Composable
 fun TaskProgressFillLine(
@@ -581,11 +697,12 @@ fun TaskProgressFillLine(
   modifier: Modifier = Modifier,
 ) {
   val colors = MaterialTheme.colorScheme
+  val refreshRate = LocalAppRefreshRate.current
   val animatedFraction by animateFloatAsState(
     targetValue = if (isCompleted) 1f else 0.10f,
     animationSpec = spring(
       dampingRatio = Spring.DampingRatioMediumBouncy,
-      stiffness = Spring.StiffnessLow,
+      stiffness = springStiffnessFor(refreshRate),
     ),
     label = "task_bottom_fill_line",
   )
@@ -654,4 +771,3 @@ fun TaskProgressFillLine(
     }
   }
 }
-

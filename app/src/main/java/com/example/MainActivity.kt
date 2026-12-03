@@ -1,5 +1,6 @@
 package com.example
 
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -41,6 +42,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -53,17 +55,30 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.credentials.CredentialManager
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.audio.NavigationSoundPlayer
+import com.example.auth.attemptAutoSignIn
+import com.example.auth.authStateFlow
+import com.example.auth.signOut
+import com.example.data.cloud.FirestoreBackupRepository
+import com.example.data.local.DotMNoteDatabase
+import com.example.data.local.DotMNoteRepository
 import com.example.data.local.ExerciseEntity
 import com.example.data.local.SupplyEntity
+import com.example.data.preferences.AppLanguage
 import com.example.data.preferences.UserCustomization
+import com.example.data.preferences.UserPreferencesRepository
 import com.example.ui.components.StyleAtmosphereScaffoldBackground
 import com.example.ui.localization.stringsFor
+import com.example.ui.screens.AuthScreen
 import com.example.ui.screens.ExerciseEditorDialog
 import com.example.ui.screens.ExerciseShellPage
 import com.example.ui.screens.NewStylesShowcaseScreen
@@ -71,13 +86,18 @@ import com.example.ui.screens.SettingsScreen
 import com.example.ui.screens.SuppliesShellPage
 import com.example.ui.screens.SupplyEditorDialog
 import com.example.ui.state.AppSettingsViewModel
+import com.example.ui.state.CloudBackupViewModel
 import com.example.ui.state.DotMNoteViewModel
 import com.example.ui.theme.LocalPulseExtended
 import com.example.ui.theme.PulseListTheme
 import com.example.ui.theme.StyleLayoutArchetype
+import com.google.firebase.Firebase
+import com.google.firebase.auth.auth
+import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
+import kotlin.math.abs
 
 class MainActivity : ComponentActivity() {
   override fun onCreate(savedInstanceState: Bundle?) {
@@ -91,107 +111,235 @@ class MainActivity : ComponentActivity() {
       val supplies by noteViewModel.supplies.collectAsStateWithLifecycle()
       val strings = stringsFor(customization.language)
 
+      // Apply selected 60 / 90 / 120 Hz overall refresh rate to the Activity window
+      LaunchedEffect(customization.refreshRate) {
+        val targetHz = customization.refreshRate.hz.toFloat()
+        val attrs = window.attributes
+        attrs.preferredRefreshRate = targetHz
+        val activeDisplay =
+          if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) display
+          else @Suppress("DEPRECATION") windowManager.defaultDisplay
+        val supported = activeDisplay?.supportedModes?.toList().orEmpty()
+        val currentMode = activeDisplay?.mode
+        val sameResModes =
+          if (currentMode != null) {
+            supported.filter {
+              it.physicalWidth == currentMode.physicalWidth &&
+                it.physicalHeight == currentMode.physicalHeight
+            }.ifEmpty { supported }
+          } else {
+            supported
+          }
+        val bestMode = sameResModes.minByOrNull { abs(it.refreshRate - targetHz) }
+        if (bestMode != null) {
+          attrs.preferredDisplayModeId = bestMode.modeId
+        }
+        window.attributes = attrs
+      }
+
+      val context = LocalContext.current
+      val rootScope = rememberCoroutineScope()
+      val credentialManager = remember { CredentialManager.create(context) }
+      val currentUser by Firebase.auth.authStateFlow().collectAsStateWithLifecycle(
+        initialValue = Firebase.auth.currentUser
+      )
+
+      LaunchedEffect(Unit) {
+        attemptAutoSignIn(
+          context = context,
+          credentialManager = credentialManager,
+          onAuthSuccess = {},
+          onUnauthenticated = {},
+          scope = rootScope,
+        )
+      }
+
       var showShowcase by rememberSaveable { mutableStateOf(false) }
       var showSettings by rememberSaveable { mutableStateOf(false) }
 
       PulseListTheme(customization = customization) {
-        when {
-          showShowcase -> {
-            BackHandler {
-              NavigationSoundPlayer.playNavigate(customization.navigationSoundEnabled)
-              showShowcase = false
-            }
-            NewStylesShowcaseScreen(
-              language = customization.language,
-              activePreset = customization.stylePreset,
-              pinnedStyles = customization.pinnedStyles,
-              onApplyAndAddStyle = { preset ->
-                NavigationSoundPlayer.playToggle(customization.navigationSoundEnabled)
-                settingsViewModel.setStylePreset(preset)
-                showShowcase = false
-              },
-              onOpenAppShell = {
-                NavigationSoundPlayer.playNavigate(customization.navigationSoundEnabled)
-                showShowcase = false
-              },
-            )
-          }
-          else -> {
-            AnimatedContent(
-              targetState = showSettings,
-              transitionSpec = {
-                fadeIn(animationSpec = spring(stiffness = Spring.StiffnessMediumLow)) togetherWith
-                  fadeOut(animationSpec = spring(stiffness = Spring.StiffnessMediumLow))
-              },
-              label = "main_settings_switch",
-            ) { isSettingsOpen ->
-              if (isSettingsOpen) {
+        val activeUser = currentUser
+        if (activeUser == null) {
+          AuthScreen(
+            language = customization.language,
+            strings = strings,
+            onToggleLanguage = settingsViewModel::setLanguage,
+            onAuthSuccess = {},
+          )
+        } else {
+          key(activeUser.uid) {
+            val cloudBackupViewModel: CloudBackupViewModel =
+              viewModel(
+                key = activeUser.uid,
+                factory = viewModelFactory {
+                  initializer {
+                    val appCtx = applicationContext
+                    val dbId = appCtx.getString(R.string.firestore_database_id)
+                    val firestore = FirebaseFirestore.getInstance(dbId)
+                    CloudBackupViewModel(
+                      backupRepository = FirestoreBackupRepository(firestore),
+                      noteRepository = DotMNoteRepository(
+                        context = appCtx,
+                        dao = DotMNoteDatabase.getInstance(appCtx).dotMNoteDao(),
+                      ),
+                      prefsRepository = UserPreferencesRepository(appCtx),
+                      currentUserId = activeUser.uid,
+                      userEmail = activeUser.email ?: "",
+                    )
+                  }
+                },
+              )
+            val backupState by cloudBackupViewModel.backupState.collectAsStateWithLifecycle()
+
+            when {
+              showShowcase -> {
                 BackHandler {
                   NavigationSoundPlayer.playNavigate(customization.navigationSoundEnabled)
-                  showSettings = false
+                  showShowcase = false
                 }
-                SettingsScreen(
-                  customization = customization,
-                  strings = strings,
-                  onLanguageChange = settingsViewModel::setLanguage,
-                  onSurfaceModeChange = { mode ->
-                    NavigationSoundPlayer.playToggle(customization.navigationSoundEnabled)
-                    settingsViewModel.setSurfaceMode(mode)
-                  },
-                  onStylePresetChange = { preset ->
+                NewStylesShowcaseScreen(
+                  language = customization.language,
+                  activePreset = customization.stylePreset,
+                  pinnedStyles = customization.pinnedStyles,
+                  onApplyAndAddStyle = { preset ->
                     NavigationSoundPlayer.playToggle(customization.navigationSoundEnabled)
                     settingsViewModel.setStylePreset(preset)
-                    showSettings = false
+                    showShowcase = false
                   },
-                  onRemoveStyle = { preset ->
-                    NavigationSoundPlayer.playToggle(customization.navigationSoundEnabled)
-                    settingsViewModel.removePinnedStyle(preset)
-                  },
-                  onIconModeChange = { preset, mode ->
-                    NavigationSoundPlayer.playToggle(customization.navigationSoundEnabled)
-                    settingsViewModel.setStyleIconMode(preset, mode)
-                  },
-                  onShapeStyleChange = { shape ->
-                    NavigationSoundPlayer.playToggle(customization.navigationSoundEnabled)
-                    settingsViewModel.setShapeStyle(shape)
-                  },
-                  onAccentColorChange = { accent ->
-                    NavigationSoundPlayer.playToggle(customization.navigationSoundEnabled)
-                    settingsViewModel.setAccentColor(accent)
-                  },
-                  onNavigationSoundChange = settingsViewModel::setNavigationSoundEnabled,
-                  onDragAndDropChange = settingsViewModel::setDragAndDropEnabled,
-                  onExercisesHeaderImageChange = settingsViewModel::setExercisesHeaderImageKey,
-                  onSuppliesHeaderImageChange = settingsViewModel::setSuppliesHeaderImageKey,
-                  onHeaderCircleSizeChange = settingsViewModel::setHeaderCircleSizeDp,
-                  onTaskCircleSizeChange = settingsViewModel::setTaskCircleSizeDp,
-                  onTaskIconShapeChange = settingsViewModel::setTaskIconShape,
-                  onProgressRingColorChange = settingsViewModel::setProgressRingColor,
-                  onTaskFillLineStyleChange = settingsViewModel::setTaskFillLineStyle,
-                  onTaskFillLineColorChange = settingsViewModel::setTaskFillLineColor,
-                  onBrowseStyleGroup = {
+                  onOpenAppShell = {
                     NavigationSoundPlayer.playNavigate(customization.navigationSoundEnabled)
-                    showSettings = false
-                    showShowcase = true
-                  },
-                  onBack = {
-                    NavigationSoundPlayer.playNavigate(customization.navigationSoundEnabled)
-                    showSettings = false
+                    showShowcase = false
                   },
                 )
-              } else {
-                MNotesHomeShell(
-                  customization = customization,
-                  strings = strings,
-                  exercises = exercises,
-                  supplies = supplies,
-                  noteViewModel = noteViewModel,
-                  settingsViewModel = settingsViewModel,
-                  onOpenSettings = {
-                    NavigationSoundPlayer.playNavigate(customization.navigationSoundEnabled)
-                    showSettings = true
+              }
+              else -> {
+                AnimatedContent(
+                  targetState = showSettings,
+                  transitionSpec = {
+                    fadeIn(animationSpec = spring(stiffness = Spring.StiffnessMediumLow)) togetherWith
+                      fadeOut(animationSpec = spring(stiffness = Spring.StiffnessMediumLow))
                   },
-                )
+                  label = "main_settings_switch",
+                ) { isSettingsOpen ->
+                  if (isSettingsOpen) {
+                    BackHandler {
+                      NavigationSoundPlayer.playNavigate(customization.navigationSoundEnabled)
+                      showSettings = false
+                    }
+                    SettingsScreen(
+                      customization = customization,
+                      strings = strings,
+                      onLanguageChange = settingsViewModel::setLanguage,
+                      onSurfaceModeChange = { mode ->
+                        NavigationSoundPlayer.playToggle(customization.navigationSoundEnabled)
+                        settingsViewModel.setSurfaceMode(mode)
+                      },
+                      onStylePresetChange = { preset ->
+                        NavigationSoundPlayer.playToggle(customization.navigationSoundEnabled)
+                        settingsViewModel.setStylePreset(preset)
+                        showSettings = false
+                      },
+                      onRemoveStyle = { preset ->
+                        NavigationSoundPlayer.playToggle(customization.navigationSoundEnabled)
+                        settingsViewModel.removePinnedStyle(preset)
+                      },
+                      onIconModeChange = { preset, mode ->
+                        NavigationSoundPlayer.playToggle(customization.navigationSoundEnabled)
+                        settingsViewModel.setStyleIconMode(preset, mode)
+                      },
+                      onShapeStyleChange = { shape ->
+                        NavigationSoundPlayer.playToggle(customization.navigationSoundEnabled)
+                        settingsViewModel.setShapeStyle(shape)
+                      },
+                      onAccentColorChange = { accent ->
+                        NavigationSoundPlayer.playToggle(customization.navigationSoundEnabled)
+                        settingsViewModel.setAccentColor(accent)
+                      },
+                      onNavigationSoundChange = settingsViewModel::setNavigationSoundEnabled,
+                      onDragAndDropChange = settingsViewModel::setDragAndDropEnabled,
+                      onRefreshRateChange = settingsViewModel::setRefreshRate,
+                      onExercisesHeaderImageChange = settingsViewModel::setExercisesHeaderImageKey,
+                      onSuppliesHeaderImageChange = settingsViewModel::setSuppliesHeaderImageKey,
+                      onHeaderCircleSizeChange = settingsViewModel::setHeaderCircleSizeDp,
+                      onTaskCircleSizeChange = settingsViewModel::setTaskCircleSizeDp,
+                      onTaskIconShapeChange = settingsViewModel::setTaskIconShape,
+                      onProgressRingColorChange = settingsViewModel::setProgressRingColor,
+                      onTaskFillLineStyleChange = settingsViewModel::setTaskFillLineStyle,
+                      onTaskFillLineColorChange = settingsViewModel::setTaskFillLineColor,
+                      onTaskFrameWidthChange = settingsViewModel::setTaskFrameWidthDp,
+                      onTaskFrameFillChange = settingsViewModel::setTaskFrameFillEnabled,
+                      onTaskFrameColorChange = settingsViewModel::setTaskFrameColor,
+                      onShowTopHeaderCircleChange = settingsViewModel::setShowTopHeaderCircle,
+                      onShowSummaryHeaderCardChange = settingsViewModel::setShowSummaryHeaderCard,
+                      onShowTaskIconsChange = settingsViewModel::setShowTaskIcons,
+                      onShowRepeatDaysBadgeChange = settingsViewModel::setShowRepeatDaysBadge,
+                      onShowBottomFillLineChange = settingsViewModel::setShowBottomFillLine,
+                      onShowQuickDeleteOnCardsChange = settingsViewModel::setShowQuickDeleteOnCards,
+                      onNotificationDisplayModeChange = settingsViewModel::setNotificationDisplayMode,
+                      onNotificationPositionChange = settingsViewModel::setNotificationPosition,
+                      onNotificationRingtoneModeChange = settingsViewModel::setNotificationRingtoneMode,
+                      onCustomRingtonePicked = settingsViewModel::setCustomRingtone,
+                      onPulsatingSoundChange = settingsViewModel::setPulsatingAlertSoundEnabled,
+                      onVibrationChange = settingsViewModel::setAlertVibrationEnabled,
+                      onTestForcedNotification = {
+                        val sample =
+                          exercises.firstOrNull()
+                            ?: ExerciseEntity(
+                              id = 999,
+                              name =
+                                if (customization.language == AppLanguage.AR) "تمرين الصدر والقوة"
+                                else "Chest & Strength Push",
+                              hour = 18,
+                              minute = 0,
+                              repeatDaysCsv = "0,1,2,3,4",
+                              imagePath = customization.exercisesHeaderImageKey,
+                            )
+                        noteViewModel.sendTestNotification(sample, customization)
+                      },
+                      userEmail = cloudBackupViewModel.userEmail,
+                      backupState = backupState,
+                      onAutoBackupChange = settingsViewModel::setAutoBackupEnabled,
+                      onSaveAndBackupNow = { phone, secretCode ->
+                        cloudBackupViewModel.backupNow(
+                          exercises = exercises,
+                          supplies = supplies,
+                          customization = customization,
+                          phoneNumber = phone,
+                          secretCode = secretCode,
+                        )
+                      },
+                      onRestoreOwnGmailBackup = cloudBackupViewModel::restoreOwnGmailBackup,
+                      onRestoreWithSecretCode = cloudBackupViewModel::restoreWithSecretCode,
+                      onSignOut = {
+                        showSettings = false
+                        showShowcase = false
+                        signOut(credentialManager = credentialManager, scope = rootScope)
+                      },
+                      onBrowseStyleGroup = {
+                        NavigationSoundPlayer.playNavigate(customization.navigationSoundEnabled)
+                        showSettings = false
+                        showShowcase = true
+                      },
+                      onBack = {
+                        NavigationSoundPlayer.playNavigate(customization.navigationSoundEnabled)
+                        showSettings = false
+                      },
+                    )
+                  } else {
+                    MNotesHomeShell(
+                      customization = customization,
+                      strings = strings,
+                      exercises = exercises,
+                      supplies = supplies,
+                      noteViewModel = noteViewModel,
+                      settingsViewModel = settingsViewModel,
+                      onOpenSettings = {
+                        NavigationSoundPlayer.playNavigate(customization.navigationSoundEnabled)
+                        showSettings = true
+                      },
+                    )
+                  }
+                }
               }
             }
           }
@@ -359,6 +507,8 @@ private fun MNotesHomeShell(
                 onChangeHeaderImageKey = settingsViewModel::setExercisesHeaderImageKey,
                 onChangeTaskCircleSize = settingsViewModel::setTaskCircleSizeDp,
                 onUpdateRepeatDays = noteViewModel::updateExerciseRepeatDays,
+                onUpdateTime = noteViewModel::updateExerciseTime,
+                onDeleteExercise = noteViewModel::deleteExercise,
                 onEditExercise = { item ->
                   editingExercise = item
                   showExerciseDialog = true
@@ -378,6 +528,7 @@ private fun MNotesHomeShell(
                 onChangeCircleImageKey = noteViewModel::updateSupplyImageKey,
                 onChangeHeaderImageKey = settingsViewModel::setSuppliesHeaderImageKey,
                 onChangeTaskCircleSize = settingsViewModel::setTaskCircleSizeDp,
+                onDeleteSupply = noteViewModel::deleteSupply,
                 onEditSupply = { item ->
                   editingSupply = item
                   showSupplyDialog = true
@@ -421,6 +572,7 @@ private fun MNotesHomeShell(
       language = customization.language,
       strings = strings,
       iconShape = customization.taskIconShape,
+      navigationSoundEnabled = customization.navigationSoundEnabled,
       onDismiss = { showExerciseDialog = false },
       onSave = { name, hour, minute, repeatDays, imageKey ->
         noteViewModel.saveExercise(
@@ -442,7 +594,7 @@ private fun MNotesHomeShell(
         } else null,
       onTestNotification =
         if (current != null) {
-          { noteViewModel.sendTestNotification(current) }
+          { noteViewModel.sendTestNotification(current, customization) }
         } else null,
     )
   }

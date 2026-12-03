@@ -1,0 +1,136 @@
+{
+  "entities": {
+    "UserBackup": {
+      "title": "UserBackup",
+      "description": "Automatic cloud backup of M Notes exercises, supplies, notification ringtones, and UI settings scoped to the authenticated user.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Authenticated Firebase UID owning this backup."
+        },
+        "email": {
+          "type": "string",
+          "description": "Signed-in Google email address associated with this backup."
+        },
+        "phoneNumber": {
+          "type": "string",
+          "description": "Normalized recovery phone number entered by the user (optional, empty string if unset)."
+        },
+        "deviceLabel": {
+          "type": "string",
+          "description": "Human-readable device label for this backup snapshot."
+        },
+        "exerciseCount": {
+          "type": "integer",
+          "description": "Total number of saved workout tasks in this snapshot."
+        },
+        "supplyCount": {
+          "type": "integer",
+          "description": "Total number of saved supply items in this snapshot."
+        },
+        "exercises": {
+          "type": "array",
+          "description": "Native list of workout task maps."
+        },
+        "supplies": {
+          "type": "array",
+          "description": "Native list of supply item maps."
+        },
+        "settings": {
+          "type": "object",
+          "description": "Native map of M Notes UI, ringtone, alert display, and refresh rate settings."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when backup document was first created (clients submit FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when backup document was last updated (clients submit FieldValue.serverTimestamp())."
+        }
+      },
+      "required": [
+        "userId",
+        "email",
+        "phoneNumber",
+        "deviceLabel",
+        "exerciseCount",
+        "supplyCount",
+        "exercises",
+        "supplies",
+        "settings",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "RecoveryVault": {
+      "title": "RecoveryVault",
+      "description": "Keyed backup vault addressed by a SHA-256 hash of (phone or Gmail) plus user secret recovery code for cross-device or account-free restore.",
+      "type": "object",
+      "properties": {
+        "ownerUid": {
+          "type": "string",
+          "description": "Firebase UID of the user who created/owns this recovery vault."
+        },
+        "recoveryType": {
+          "type": "string",
+          "enum": ["PHONE", "GMAIL"],
+          "description": "Identifier channel used to derive the SHA-256 vault ID."
+        },
+        "maskedHint": {
+          "type": "string",
+          "description": "Non-PII masked label for display (e.g., ***4521 or m***@gmail.com)."
+        },
+        "exercises": {
+          "type": "array",
+          "description": "Native list of workout task maps."
+        },
+        "supplies": {
+          "type": "array",
+          "description": "Native list of supply item maps."
+        },
+        "settings": {
+          "type": "object",
+          "description": "Native map of M Notes UI, ringtone, alert display, and refresh rate settings."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when vault was created (clients submit FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when vault was last refreshed (clients submit FieldValue.serverTimestamp())."
+        }
+      },
+      "required": [
+        "ownerUid",
+        "recoveryType",
+        "maskedHint",
+        "exercises",
+        "supplies",
+        "settings",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/backups/{backupId}": {
+      "schema": {
+        "$ref": "#/entities/UserBackup"
+      },
+      "description": "User-owned automatic cloud backup snapshots."
+    },
+    "/recovery_vaults/{vaultId}": {
+      "schema": {
+        "$ref": "#/entities/RecoveryVault"
+      },
+      "description": "Non-enumerable recovery vaults keyed by SHA-256(channel + identifier + secretCode)."
+    }
+  }
+}

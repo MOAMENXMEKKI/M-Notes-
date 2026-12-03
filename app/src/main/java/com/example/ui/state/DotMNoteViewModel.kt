@@ -94,6 +94,12 @@ class DotMNoteViewModel(application: Application) : AndroidViewModel(application
     }
   }
 
+  fun updateExerciseTime(exercise: ExerciseEntity, hour: Int, minute: Int) {
+    viewModelScope.launch {
+      repository.saveExercise(exercise.copy(hour = hour, minute = minute))
+    }
+  }
+
   fun deleteExercise(exercise: ExerciseEntity) {
     viewModelScope.launch { repository.deleteExercise(exercise) }
   }
@@ -102,12 +108,18 @@ class DotMNoteViewModel(application: Application) : AndroidViewModel(application
     viewModelScope.launch { repository.reorderExercises(ordered) }
   }
 
-  fun sendTestNotification(exercise: ExerciseEntity) {
+  fun sendTestNotification(
+    exercise: ExerciseEntity,
+    customization: com.example.data.preferences.UserCustomization = com.example.data.preferences.UserCustomization(),
+  ) {
     ExerciseNotificationHelper.showNotificationNow(
       context = appContext,
       exerciseId = exercise.id.coerceAtLeast(999),
       title = exercise.name,
       timeLabel = exercise.formattedTime(),
+      imageKey = exercise.imagePath,
+      customization = customization,
+      forceLaunchOverlay = customization.notificationDisplayMode != com.example.data.preferences.NotificationDisplayMode.STANDARD_BANNER,
     )
   }
 

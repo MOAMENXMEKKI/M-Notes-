@@ -3,6 +3,7 @@ package com.example.data.local
 import android.content.Context
 import com.example.notifications.ExerciseNotificationHelper
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.firstOrNull
 
 class DotMNoteRepository(
   private val context: Context,
@@ -23,7 +24,7 @@ class DotMNoteRepository(
             hour = 7,
             minute = 30,
             repeatDaysCsv = "0,1,2,3,4",
-            imagePath = "pixar:chest_01",
+            imagePath = "pixar:real_chest_01",
             isDone = true,
             sortOrder = 0,
           ),
@@ -32,7 +33,7 @@ class DotMNoteRepository(
             hour = 17,
             minute = 30,
             repeatDaysCsv = "1,3,5",
-            imagePath = "pixar:back_01",
+            imagePath = "pixar:real_back_01",
             isDone = false,
             sortOrder = 1,
           ),
@@ -41,7 +42,7 @@ class DotMNoteRepository(
             hour = 21,
             minute = 0,
             repeatDaysCsv = "0,2,4,6",
-            imagePath = "pixar:legs_01",
+            imagePath = "pixar:real_legs_01",
             isDone = false,
             sortOrder = 2,
           ),
@@ -55,10 +56,10 @@ class DotMNoteRepository(
     if (dao.countSupplies() == 0) {
       val starterSupplies =
         listOf(
-          SupplyEntity(name = "Healthy Meal Prep", note = "High protein", imagePath = "pixar:creatine_06", isArrived = true, sortOrder = 0),
-          SupplyEntity(name = "Creatine Monohydrate", note = "5g daily", imagePath = "pixar:creatine_01", isArrived = true, sortOrder = 1),
-          SupplyEntity(name = "Drinking Water", note = "3 Liters", imagePath = "pixar:creatine_04", isArrived = false, sortOrder = 2),
-          SupplyEntity(name = "Post-Workout Shake", note = "Gym essentials", imagePath = "pixar:creatine_03", isArrived = false, sortOrder = 3),
+          SupplyEntity(name = "Healthy Meal Prep", note = "High protein", imagePath = "pixar:real_nutrition_04", isArrived = true, sortOrder = 0),
+          SupplyEntity(name = "Creatine Monohydrate", note = "5g daily", imagePath = "pixar:real_nutrition_01", isArrived = true, sortOrder = 1),
+          SupplyEntity(name = "Drinking Water", note = "3 Liters", imagePath = "pixar:real_nutrition_03", isArrived = false, sortOrder = 2),
+          SupplyEntity(name = "Post-Workout Shake", note = "Gym essentials", imagePath = "pixar:real_nutrition_02", isArrived = false, sortOrder = 3),
         )
       starterSupplies.forEach { dao.insertSupply(it) }
     }
@@ -137,5 +138,28 @@ class DotMNoteRepository(
   suspend fun deleteSupply(supply: SupplyEntity) {
     ImageStorageHelper.deleteImageIfLocal(supply.imagePath)
     dao.deleteSupplyById(supply.id)
+  }
+
+  suspend fun replaceAllFromCloudBackup(
+    newExercises: List<ExerciseEntity>,
+    newSupplies: List<SupplyEntity>,
+  ) {
+    // Clear existing exercises & cancel their alarms before restoring
+    val currentExercises = dao.observeExercises().firstOrNull().orEmpty()
+    currentExercises.forEach { old ->
+      ExerciseNotificationHelper.cancelReminder(context, old.id)
+      dao.deleteExerciseById(old.id)
+    }
+    val currentSupplies = dao.observeSupplies().firstOrNull().orEmpty()
+    currentSupplies.forEach { old ->
+      dao.deleteSupplyById(old.id)
+    }
+    newExercises.forEachIndexed { idx, ex ->
+      val savedId = dao.insertExercise(ex.copy(id = 0, sortOrder = idx)).toInt()
+      ExerciseNotificationHelper.scheduleReminder(context, ex.copy(id = savedId, sortOrder = idx))
+    }
+    newSupplies.forEachIndexed { idx, sup ->
+      dao.insertSupply(sup.copy(id = 0, sortOrder = idx))
+    }
   }
 }

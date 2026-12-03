@@ -19,11 +19,15 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.example.data.preferences.AccentColorOption
 import com.example.data.preferences.AppLanguage
+import com.example.data.preferences.AppRefreshRate
 import com.example.data.preferences.CardShapeStyle
 import com.example.data.preferences.ColorSurfaceMode
 import com.example.data.preferences.StyleIconMode
 import com.example.data.preferences.ThemeStylePreset
 import com.example.data.preferences.UserCustomization
+
+val LocalAppRefreshRate =
+  staticCompositionLocalOf { AppRefreshRate.HZ_120 }
 
 data class PulseExtendedColors(
   val isDark: Boolean,
@@ -248,6 +252,7 @@ fun PulseListTheme(
   CompositionLocalProvider(
     LocalPulseExtended provides extended,
     LocalLayoutDirection provides layoutDirection,
+    LocalAppRefreshRate provides customization.refreshRate,
   ) {
     MaterialTheme(
       colorScheme = colorScheme,

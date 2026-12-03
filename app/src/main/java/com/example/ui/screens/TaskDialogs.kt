@@ -47,6 +47,7 @@ import com.example.data.local.ExerciseEntity
 import com.example.data.local.SupplyEntity
 import com.example.data.preferences.AppLanguage
 import com.example.data.preferences.TaskIconShape
+import com.example.ui.components.IphoneClockWheelPicker
 import com.example.ui.components.MediaIconPickerDialog
 import com.example.ui.components.TaskCircleAvatar
 import com.example.ui.localization.AppStrings
@@ -58,6 +59,7 @@ fun ExerciseEditorDialog(
   language: AppLanguage,
   strings: AppStrings,
   iconShape: TaskIconShape = TaskIconShape.CIRCLE,
+  navigationSoundEnabled: Boolean = true,
   onDismiss: () -> Unit,
   onSave: (name: String, hour: Int, minute: Int, repeatDays: Set<Int>, imageKey: String?) -> Unit,
   onDelete: (() -> Unit)?,
@@ -72,7 +74,7 @@ fun ExerciseEditorDialog(
   var repeatDays by remember {
     mutableStateOf(existing?.repeatDaysSet() ?: setOf(0, 1, 2, 3, 4))
   }
-  var selectedImageKey by remember { mutableStateOf<String?>(existing?.imagePath ?: "pixar:chest_01") }
+  var selectedImageKey by remember { mutableStateOf<String?>(existing?.imagePath ?: "pixar:real_chest_01") }
   var showMediaPicker by remember { mutableStateOf(false) }
 
   Dialog(onDismissRequest = onDismiss) {
@@ -161,38 +163,19 @@ fun ExerciseEditorDialog(
           modifier = Modifier.fillMaxWidth().testTag("exercise_name_input"),
         )
 
-        // Time selector using clean circular +/- steppers
+        // iPhone-style spinning wheel clock dial
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
           Text(text = strings.timeLabel, style = MaterialTheme.typography.labelMedium, color = extended.mutedText)
-          Row(
-            modifier = Modifier
-              .fillMaxWidth()
-              .clip(extended.tileShape)
-              .background(colors.surfaceVariant)
-              .padding(horizontal = 12.dp, vertical = 10.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-          ) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-              SmallCircleStepButton(icon = Icons.Rounded.Remove, onClick = { hour = (hour + 23) % 24 })
-              Text(
-                text = hour.toString().padStart(2, '0'),
-                style = MaterialTheme.typography.titleLarge,
-                color = colors.onSurface,
-              )
-              SmallCircleStepButton(icon = Icons.Rounded.Add, onClick = { hour = (hour + 1) % 24 })
-            }
-            Text(text = ":", style = MaterialTheme.typography.titleLarge, color = colors.primary)
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-              SmallCircleStepButton(icon = Icons.Rounded.Remove, onClick = { minute = (minute + 55) % 60 })
-              Text(
-                text = minute.toString().padStart(2, '0'),
-                style = MaterialTheme.typography.titleLarge,
-                color = colors.onSurface,
-              )
-              SmallCircleStepButton(icon = Icons.Rounded.Add, onClick = { minute = (minute + 5) % 60 })
-            }
-          }
+          IphoneClockWheelPicker(
+            hour24 = hour,
+            minute = minute,
+            language = language,
+            navigationSoundEnabled = navigationSoundEnabled,
+            onTimeChanged = { newHour, newMinute ->
+              hour = newHour
+              minute = newMinute
+            },
+          )
         }
 
         // Day count stepper + days selection
@@ -528,7 +511,7 @@ fun SupplyEditorDialog(
 
   var name by remember { mutableStateOf(existing?.name ?: "") }
   var note by remember { mutableStateOf(existing?.note ?: "") }
-  var selectedImageKey by remember { mutableStateOf<String?>(existing?.imagePath ?: "pixar:creatine_06") }
+  var selectedImageKey by remember { mutableStateOf<String?>(existing?.imagePath ?: "pixar:real_nutrition_04") }
   var showMediaPicker by remember { mutableStateOf(false) }
 
   Dialog(onDismissRequest = onDismiss) {

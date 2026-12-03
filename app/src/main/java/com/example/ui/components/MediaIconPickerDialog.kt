@@ -157,6 +157,25 @@ fun MediaIconPickerDialog(
           }
         }
 
+        // Men-only gym badge
+        Box(
+          modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .background(colors.primary.copy(alpha = 0.14f))
+            .border(1.dp, colors.primary.copy(alpha = 0.35f), RoundedCornerShape(10.dp))
+            .padding(horizontal = 10.dp, vertical = 6.dp),
+          contentAlignment = Alignment.Center,
+        ) {
+          Text(
+            text = strings.menOnlyBadge,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.Bold,
+            color = colors.primary,
+            textAlign = TextAlign.Center,
+          )
+        }
+
         // Device gallery button + Reset default button
         Row(
           modifier = Modifier.fillMaxWidth(),
@@ -259,7 +278,7 @@ fun MediaIconPickerDialog(
         if (selectedTab == 0) {
           val openedFolder = PixarMediaCatalog.findFolder(openedFolderId)
           if (openedFolder == null) {
-            // 6 Category Folders: Chest (21), Back (22), Legs (21), Cardio (21), Creatine/Meals (25), Men/Women (20)
+            // 6 Men-Only Folders across varied gym & lifestyle backgrounds
             LazyVerticalGrid(
               columns = GridCells.Fixed(2),
               modifier = Modifier
@@ -409,7 +428,7 @@ fun MediaIconPickerDialog(
             }
           }
         } else {
-          // Tab 1: Browse & Filter All 100 Real Pixar Character Exercise Images
+          // Tab 1: Browse & Filter All 45 Men-Only Varied Background Images
           Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(
               modifier = Modifier
@@ -421,9 +440,11 @@ fun MediaIconPickerDialog(
                 listOf(
                   null to strings.filterAllLabel,
                   MediaCategory.CHEST to strings.filterChestLabel,
+                  MediaCategory.ARMS_SHOULDERS to (if (language == AppLanguage.AR) "ذراع وكتف" else "Arms & Shoulders"),
                   MediaCategory.BACK to strings.filterBackLabel,
                   MediaCategory.LEGS to strings.filterLegsLabel,
                   MediaCategory.CARDIO to strings.filterCardioLabel,
+                  MediaCategory.ABS_CORE to (if (language == AppLanguage.AR) "معدة ولياقة" else "Abs & Core"),
                   MediaCategory.CREATINE_NUTRITION to strings.filterCreatineLabel,
                 )
               filters.forEach { (cat, label) ->

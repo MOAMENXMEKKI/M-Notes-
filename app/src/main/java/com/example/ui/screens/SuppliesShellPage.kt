@@ -27,8 +27,10 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -65,9 +67,12 @@ import com.example.data.preferences.UserCustomization
 import com.example.ui.components.HeaderProgressImageCircle
 import com.example.ui.components.MediaIconPickerDialog
 import com.example.ui.components.TaskCircleAvatar
+import com.example.ui.components.TaskFrameCardSurface
 import com.example.ui.components.TaskProgressFillLine
 import com.example.ui.components.resolveProgressColor
+import com.example.ui.components.springStiffnessFor
 import com.example.ui.localization.AppStrings
+import com.example.ui.theme.LocalAppRefreshRate
 import com.example.ui.theme.LocalPulseExtended
 import com.example.ui.theme.StyleLayoutArchetype
 
@@ -80,6 +85,7 @@ fun SuppliesShellPage(
   onChangeCircleImageKey: (SupplyEntity, String?) -> Unit,
   onChangeHeaderImageKey: (String) -> Unit,
   onChangeTaskCircleSize: (Int) -> Unit,
+  onDeleteSupply: (SupplyEntity) -> Unit,
   onEditSupply: (SupplyEntity) -> Unit,
   onAddSupply: () -> Unit,
   onReorderSupplies: (List<SupplyEntity>) -> Unit,
@@ -87,6 +93,7 @@ fun SuppliesShellPage(
 ) {
   val extended = LocalPulseExtended.current
   val colors = MaterialTheme.colorScheme
+  val refreshRate = LocalAppRefreshRate.current
   val archetype = extended.blueprint.archetype
   val density = LocalDensity.current
   val spacingPx = with(density) { 8.dp.roundToPx() }
@@ -94,6 +101,7 @@ fun SuppliesShellPage(
   val navigationSoundEnabled = customization.navigationSoundEnabled
   val ringColor = resolveProgressColor(customization.progressRingColor, colors.primary)
   val fillLineColor = resolveProgressColor(customization.taskFillLineColor, colors.primary)
+  val frameColor = resolveProgressColor(customization.taskFrameColor, colors.primary)
 
   var localSupplies by remember { mutableStateOf(supplies) }
   var draggedId by remember { mutableStateOf<Int?>(null) }
@@ -118,7 +126,11 @@ fun SuppliesShellPage(
   val progressTarget = if (totalCount == 0) 0f else arrivedCount.toFloat() / totalCount.toFloat()
   val progress by animateFloatAsState(
     targetValue = progressTarget,
-    animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy),
+    animationSpec =
+      spring(
+        dampingRatio = Spring.DampingRatioMediumBouncy,
+        stiffness = springStiffnessFor(refreshRate),
+      ),
     label = "supplies_progress",
   )
 
@@ -166,70 +178,11 @@ fun SuppliesShellPage(
       verticalArrangement = Arrangement.spacedBy(8.dp),
       horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-      item {
-        Column(modifier = Modifier.widthIn(max = 600.dp).fillMaxWidth()) {
-          if (archetype == StyleLayoutArchetype.NORDIC_AIRY) {
-            Column(modifier = Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-              HeaderProgressImageCircle(
-                imageKey = customization.suppliesHeaderImageKey,
-                progress = progress,
-                headerSizeDp = customization.headerCircleSizeDp,
-                taskCircleSizeDp = customization.taskCircleSizeDp,
-                iconShape = customization.taskIconShape,
-                ringColor = ringColor,
-                fallbackIcon = extended.suppliesIcon,
-                contentDescription = strings.suppliesHeaderImageLabel,
-                taskSizeLabel = strings.taskSizeShortLabel,
-                navigationSoundEnabled = navigationSoundEnabled,
-                onInnerImageClick = {
-                  NavigationSoundPlayer.playToggle(navigationSoundEnabled)
-                  showHeaderMediaPicker = true
-                },
-                onTaskSizeChange = onChangeTaskCircleSize,
-                testTag = "supplies_header_progress_circle",
-              )
-              Spacer(modifier = Modifier.height(8.dp))
-              Text(text = strings.suppliesTab, style = MaterialTheme.typography.headlineMedium, color = colors.onBackground)
-              Text(
-                text = "$arrivedCount / $totalCount ${strings.arrivedSuffix} · ${strings.dragGreenRingHint}",
-                style = MaterialTheme.typography.bodySmall,
-                color = extended.mutedText,
-                textAlign = TextAlign.Center,
-              )
-            }
-          } else {
-            Surface(
-              modifier = Modifier
-                .fillMaxWidth()
-                .border(1.dp, ringColor.copy(alpha = 0.35f), extended.cardShape),
-              shape = extended.cardShape,
-              color = colors.surface,
-            ) {
-              Row(
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-              ) {
-                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                  Text(
-                    text = if (extended.blueprint.uppercaseLabels) strings.suppliesTab.uppercase() else strings.suppliesTab,
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = colors.onSurface,
-                  )
-                  Text(
-                    text = "$arrivedCount / $totalCount ${strings.arrivedSuffix}",
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.Bold,
-                    color = ringColor,
-                  )
-                  Text(
-                    text = strings.suppliesPageSubtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = extended.mutedText,
-                  )
-                }
-                Spacer(modifier = Modifier.width(12.dp))
+      if (customization.showTopHeaderCircle || customization.showSummaryHeaderCard) {
+        item {
+          Column(modifier = Modifier.widthIn(max = 600.dp).fillMaxWidth()) {
+            if (!customization.showSummaryHeaderCard && customization.showTopHeaderCircle) {
+              Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                 HeaderProgressImageCircle(
                   imageKey = customization.suppliesHeaderImageKey,
                   progress = progress,
@@ -249,9 +202,99 @@ fun SuppliesShellPage(
                   testTag = "supplies_header_progress_circle",
                 )
               }
+            } else if (archetype == StyleLayoutArchetype.NORDIC_AIRY) {
+              Column(modifier = Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                if (customization.showTopHeaderCircle) {
+                  HeaderProgressImageCircle(
+                    imageKey = customization.suppliesHeaderImageKey,
+                    progress = progress,
+                    headerSizeDp = customization.headerCircleSizeDp,
+                    taskCircleSizeDp = customization.taskCircleSizeDp,
+                    iconShape = customization.taskIconShape,
+                    ringColor = ringColor,
+                    fallbackIcon = extended.suppliesIcon,
+                    contentDescription = strings.suppliesHeaderImageLabel,
+                    taskSizeLabel = strings.taskSizeShortLabel,
+                    navigationSoundEnabled = navigationSoundEnabled,
+                    onInnerImageClick = {
+                      NavigationSoundPlayer.playToggle(navigationSoundEnabled)
+                      showHeaderMediaPicker = true
+                    },
+                    onTaskSizeChange = onChangeTaskCircleSize,
+                    testTag = "supplies_header_progress_circle",
+                  )
+                  Spacer(modifier = Modifier.height(8.dp))
+                }
+                if (customization.showSummaryHeaderCard) {
+                  Text(text = strings.suppliesTab, style = MaterialTheme.typography.headlineMedium, color = colors.onBackground)
+                  Text(
+                    text = "$arrivedCount / $totalCount ${strings.arrivedSuffix} · ${strings.dragGreenRingHint}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = extended.mutedText,
+                    textAlign = TextAlign.Center,
+                  )
+                }
+              }
+            } else {
+              Surface(
+                modifier = Modifier
+                  .fillMaxWidth()
+                  .border(1.dp, ringColor.copy(alpha = 0.35f), extended.cardShape),
+                shape = extended.cardShape,
+                color = colors.surface,
+              ) {
+                Row(
+                  modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+                  horizontalArrangement = Arrangement.SpaceBetween,
+                  verticalAlignment = Alignment.CenterVertically,
+                ) {
+                  if (customization.showSummaryHeaderCard) {
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                      Text(
+                        text = if (extended.blueprint.uppercaseLabels) strings.suppliesTab.uppercase() else strings.suppliesTab,
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = colors.onSurface,
+                      )
+                      Text(
+                        text = "$arrivedCount / $totalCount ${strings.arrivedSuffix}",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = ringColor,
+                      )
+                      Text(
+                        text = strings.suppliesPageSubtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = extended.mutedText,
+                      )
+                    }
+                  }
+                  if (customization.showTopHeaderCircle) {
+                    if (customization.showSummaryHeaderCard) Spacer(modifier = Modifier.width(12.dp))
+                    HeaderProgressImageCircle(
+                      imageKey = customization.suppliesHeaderImageKey,
+                      progress = progress,
+                      headerSizeDp = customization.headerCircleSizeDp,
+                      taskCircleSizeDp = customization.taskCircleSizeDp,
+                      iconShape = customization.taskIconShape,
+                      ringColor = ringColor,
+                      fallbackIcon = extended.suppliesIcon,
+                      contentDescription = strings.suppliesHeaderImageLabel,
+                      taskSizeLabel = strings.taskSizeShortLabel,
+                      navigationSoundEnabled = navigationSoundEnabled,
+                      onInnerImageClick = {
+                        NavigationSoundPlayer.playToggle(navigationSoundEnabled)
+                        showHeaderMediaPicker = true
+                      },
+                      onTaskSizeChange = onChangeTaskCircleSize,
+                      testTag = "supplies_header_progress_circle",
+                    )
+                  }
+                }
+              }
             }
+            Spacer(modifier = Modifier.height(4.dp))
           }
-          Spacer(modifier = Modifier.height(4.dp))
         }
       }
 
@@ -297,6 +340,7 @@ fun SuppliesShellPage(
           val isDragging = draggedId == supply.id
           val dragScale by animateFloatAsState(
             targetValue = if (isDragging) 1.025f else 1f,
+            animationSpec = spring(stiffness = springStiffnessFor(refreshRate)),
             label = "supply_drag_scale",
           )
 
@@ -336,10 +380,20 @@ fun SuppliesShellPage(
               iconShape = customization.taskIconShape,
               fillLineStyle = customization.taskFillLineStyle,
               fillLineColor = fillLineColor,
+              frameWidthDp = customization.taskFrameWidthDp,
+              frameFillEnabled = customization.taskFrameFillEnabled,
+              frameColor = frameColor,
+              showTaskIcon = customization.showTaskIcons,
+              showBottomFillLine = customization.showBottomFillLine,
+              showQuickDelete = customization.showQuickDeleteOnCards,
               isDragging = isDragging,
               onCircleClick = {
                 NavigationSoundPlayer.playToggle(navigationSoundEnabled)
                 mediaPickerTargetSupply = supply
+              },
+              onDeleteClick = {
+                NavigationSoundPlayer.playToggle(navigationSoundEnabled)
+                onDeleteSupply(supply)
               },
               onRowClick = {
                 NavigationSoundPlayer.playNavigate(navigationSoundEnabled)
@@ -419,8 +473,15 @@ private fun SupplyRowCard(
   iconShape: TaskIconShape,
   fillLineStyle: TaskFillLineStyle,
   fillLineColor: Color,
+  frameWidthDp: Int,
+  frameFillEnabled: Boolean,
+  frameColor: Color,
+  showTaskIcon: Boolean,
+  showBottomFillLine: Boolean,
+  showQuickDelete: Boolean,
   isDragging: Boolean,
   onCircleClick: () -> Unit,
+  onDeleteClick: () -> Unit,
   onRowClick: () -> Unit,
   onToggleArrived: () -> Unit,
 ) {
@@ -429,27 +490,17 @@ private fun SupplyRowCard(
   val statusIcon = if (supply.isArrived) extended.doneIcon else extended.pendingIcon
   val statusColor = if (supply.isArrived) extended.positiveStatus else colors.error
 
-  Surface(
-    modifier = Modifier
-      .fillMaxWidth()
-      .then(
-        if (isDragging) {
-          Modifier.border(2.dp, colors.primary, extended.tileShape)
-        } else if (extended.blueprint.usesBorderedCards) {
-          Modifier.border(
-            1.dp,
-            if (supply.isArrived) fillLineColor.copy(alpha = 0.6f) else extended.subtleBorder,
-            extended.tileShape,
-          )
-        } else {
-          Modifier
-        }
-      )
-      .clickable(onClick = onRowClick)
-      .testTag("supply_row_${supply.id}"),
-    shape = extended.tileShape,
-    color = colors.surface,
+  TaskFrameCardSurface(
+    isCompleted = supply.isArrived,
+    isDragging = isDragging,
+    frameWidthDp = frameWidthDp,
+    frameFillEnabled = frameFillEnabled,
+    frameColor = frameColor,
+    cardShape = extended.tileShape,
     shadowElevation = if (isDragging) 12.dp else if (archetype == StyleLayoutArchetype.NORDIC_AIRY) 4.dp else 0.dp,
+    tonalElevation = if (extended.blueprint.usesBorderedCards && !isDragging) 0.dp else 2.dp,
+    onClick = onRowClick,
+    modifier = Modifier.testTag("supply_row_${supply.id}"),
   ) {
     Row(modifier = Modifier.height(IntrinsicSize.Min)) {
       if (extended.blueprint.usesAccentStripe) {
@@ -457,7 +508,7 @@ private fun SupplyRowCard(
           modifier = Modifier
             .width(6.dp)
             .fillMaxHeight()
-            .background(if (supply.isArrived) fillLineColor else colors.primary)
+            .background(if (supply.isArrived) frameColor else colors.primary)
         )
       }
       Column(
@@ -476,15 +527,18 @@ private fun SupplyRowCard(
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             modifier = Modifier.weight(1f),
           ) {
-            TaskCircleAvatar(
-              imagePath = supply.imagePath,
-              fallbackIcon = extended.suppliesIcon,
-              contentDescription = "${supply.name} · ${strings.tapCircleImageHint}",
-              onClick = onCircleClick,
-              size = taskCircleSize,
-              iconShape = iconShape,
-              testTag = "supply_circle_image_${supply.id}",
-            )
+            if (showTaskIcon) {
+              TaskCircleAvatar(
+                imagePath = supply.imagePath,
+                fallbackIcon = extended.suppliesIcon,
+                contentDescription = "${supply.name} · ${strings.tapCircleImageHint}",
+                onClick = onCircleClick,
+                size = taskCircleSize,
+                iconShape = iconShape,
+                borderColor = if (supply.isArrived && frameFillEnabled) frameColor else null,
+                testTag = "supply_circle_image_${supply.id}",
+              )
+            }
             Column {
               Text(
                 text = if (extended.blueprint.uppercaseLabels) supply.name.uppercase() else supply.name,
@@ -502,42 +556,66 @@ private fun SupplyRowCard(
             }
           }
 
-          Box(
-            modifier = Modifier
-              .size(44.dp)
-              .clip(CircleShape)
-              .background(statusColor.copy(alpha = 0.2f))
-              .border(1.dp, statusColor.copy(alpha = 0.65f), CircleShape)
-              .clickable(onClick = onToggleArrived)
-              .testTag("supply_status_toggle_${supply.id}"),
-            contentAlignment = Alignment.Center,
+          Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
           ) {
-            if (statusIcon != null) {
-              Icon(
-                imageVector = statusIcon,
-                contentDescription = null,
-                tint = statusColor,
-                modifier = Modifier.size(20.dp),
-              )
-            } else {
-              Text(
-                text = if (supply.isArrived) "✓" else "✕",
-                color = statusColor,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Bold,
-              )
+            if (showQuickDelete) {
+              IconButton(
+                onClick = onDeleteClick,
+                modifier = Modifier
+                  .size(36.dp)
+                  .clip(CircleShape)
+                  .background(colors.error.copy(alpha = 0.12f))
+                  .testTag("supply_quick_delete_${supply.id}"),
+              ) {
+                Icon(
+                  imageVector = Icons.Rounded.DeleteOutline,
+                  contentDescription = strings.deleteLabel,
+                  tint = colors.error,
+                  modifier = Modifier.size(18.dp),
+                )
+              }
+            }
+
+            Box(
+              modifier = Modifier
+                .size(44.dp)
+                .clip(CircleShape)
+                .background(statusColor.copy(alpha = 0.2f))
+                .border(1.dp, statusColor.copy(alpha = 0.65f), CircleShape)
+                .clickable(onClick = onToggleArrived)
+                .testTag("supply_status_toggle_${supply.id}"),
+              contentAlignment = Alignment.Center,
+            ) {
+              if (statusIcon != null) {
+                Icon(
+                  imageVector = statusIcon,
+                  contentDescription = null,
+                  tint = statusColor,
+                  modifier = Modifier.size(20.dp),
+                )
+              } else {
+                Text(
+                  text = if (supply.isArrived) "✓" else "✕",
+                  color = statusColor,
+                  fontSize = 14.sp,
+                  fontWeight = FontWeight.Bold,
+                )
+              }
             }
           }
         }
 
-        TaskProgressFillLine(
-          isCompleted = supply.isArrived,
-          style = fillLineStyle,
-          color = fillLineColor,
-          modifier = Modifier.testTag("supply_fill_line_${supply.id}"),
-        )
+        if (showBottomFillLine) {
+          TaskProgressFillLine(
+            isCompleted = supply.isArrived,
+            style = fillLineStyle,
+            color = fillLineColor,
+            modifier = Modifier.testTag("supply_fill_line_${supply.id}"),
+          )
+        }
       }
     }
   }
 }
-

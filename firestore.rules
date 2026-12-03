@@ -1,0 +1,131 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net: Default-deny all paths unless explicitly matched
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Core Primitives
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidVaultId(vaultId) {
+      return vaultId is string && vaultId.size() == 64 && vaultId.matches('^[a-f0-9]{64}$');
+    }
+
+    function isValidUserBackup(data, userId) {
+      return data.userId is string && data.userId == userId && data.userId.size() <= 128 &&
+             data.email is string && data.email.size() <= 160 &&
+             data.phoneNumber is string && data.phoneNumber.size() <= 32 &&
+             data.deviceLabel is string && data.deviceLabel.size() >= 1 && data.deviceLabel.size() <= 80 &&
+             data.exerciseCount is int && data.exerciseCount >= 0 && data.exerciseCount <= 150 &&
+             data.supplyCount is int && data.supplyCount >= 0 && data.supplyCount <= 150 &&
+             data.exercises is list && data.exercises.size() <= 150 &&
+             (data.exercises.size() == 0 || data.exercises[0] is map) &&
+             data.supplies is list && data.supplies.size() <= 150 &&
+             (data.supplies.size() == 0 || data.supplies[0] is map) &&
+             data.settings is map && data.settings.size() <= 60 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidRecoveryVault(data) {
+      return data.ownerUid is string && data.ownerUid.size() >= 1 && data.ownerUid.size() <= 128 &&
+             data.recoveryType is string && (data.recoveryType == 'PHONE' || data.recoveryType == 'GMAIL') &&
+             data.maskedHint is string && data.maskedHint.size() >= 1 && data.maskedHint.size() <= 80 &&
+             data.exercises is list && data.exercises.size() <= 150 &&
+             (data.exercises.size() == 0 || data.exercises[0] is map) &&
+             data.supplies is list && data.supplies.size() <= 150 &&
+             (data.supplies.size() == 0 || data.supplies[0] is map) &&
+             data.settings is map && data.settings.size() <= 60 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    // Automatic per-user backups (strictly private to signed-in owner)
+    match /users/{userId}/backups/{backupId} {
+      allow get, list: if isSignedIn() && request.auth.uid == userId;
+
+      allow create: if isSignedIn() &&
+                       request.auth.uid == userId &&
+                       isValidId(backupId) &&
+                       incoming().keys().hasAll([
+                         'userId', 'email', 'phoneNumber', 'deviceLabel',
+                         'exerciseCount', 'supplyCount', 'exercises', 'supplies',
+                         'settings', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'email', 'phoneNumber', 'deviceLabel',
+                         'exerciseCount', 'supplyCount', 'exercises', 'supplies',
+                         'settings', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidUserBackup(incoming(), userId);
+
+      allow update: if isSignedIn() &&
+                       request.auth.uid == userId &&
+                       isValidId(backupId) &&
+                       isValidUserBackup(incoming(), userId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'email', 'phoneNumber', 'deviceLabel',
+                         'exerciseCount', 'supplyCount', 'exercises', 'supplies',
+                         'settings', 'updatedAt'
+                       ]);
+
+      allow delete: if isSignedIn() && request.auth.uid == userId && isValidId(backupId);
+    }
+
+    // Secret-code recovery vaults keyed by SHA-256(channel + phone/gmail + secretCode)
+    // Listing is strictly disabled to prevent enumeration.
+    match /recovery_vaults/{vaultId} {
+      allow list: if false;
+
+      allow get: if isSignedIn() && isValidVaultId(vaultId);
+
+      allow create: if isSignedIn() &&
+                       isValidVaultId(vaultId) &&
+                       incoming().ownerUid == request.auth.uid &&
+                       incoming().keys().hasAll([
+                         'ownerUid', 'recoveryType', 'maskedHint',
+                         'exercises', 'supplies', 'settings', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'ownerUid', 'recoveryType', 'maskedHint',
+                         'exercises', 'supplies', 'settings', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidRecoveryVault(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidVaultId(vaultId) &&
+                       existing().ownerUid == request.auth.uid &&
+                       incoming().ownerUid == existing().ownerUid &&
+                       incoming().createdAt == existing().createdAt &&
+                       isValidRecoveryVault(incoming()) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'recoveryType', 'maskedHint',
+                         'exercises', 'supplies', 'settings', 'updatedAt'
+                       ]);
+
+      allow delete: if isSignedIn() &&
+                       isValidVaultId(vaultId) &&
+                       existing().ownerUid == request.auth.uid;
+    }
+  }
+}

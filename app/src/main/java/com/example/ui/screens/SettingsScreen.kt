@@ -35,6 +35,8 @@ import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.DragIndicator
 import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.Speed
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -60,8 +62,12 @@ import androidx.compose.ui.unit.dp
 import com.example.audio.NavigationSoundPlayer
 import com.example.data.preferences.AccentColorOption
 import com.example.data.preferences.AppLanguage
+import com.example.data.preferences.AppRefreshRate
 import com.example.data.preferences.CardShapeStyle
 import com.example.data.preferences.ColorSurfaceMode
+import com.example.data.preferences.NotificationDisplayMode
+import com.example.data.preferences.NotificationRingtoneMode
+import com.example.data.preferences.NotificationScreenPosition
 import com.example.data.preferences.ProgressColorOption
 import com.example.data.preferences.StyleIconMode
 import com.example.data.preferences.TaskFillLineStyle
@@ -71,11 +77,13 @@ import com.example.data.preferences.UserCustomization
 import com.example.ui.components.MediaIconPickerDialog
 import com.example.ui.components.StyleAtmosphereScaffoldBackground
 import com.example.ui.components.TaskCircleAvatar
+import com.example.ui.components.TaskFrameCardSurface
 import com.example.ui.components.TaskProgressFillLine
 import com.example.ui.components.resolveProgressColor
 import com.example.ui.components.resolveTaskIconShape
 import com.example.ui.localization.AppStrings
 import com.example.ui.localization.displayName
+import com.example.ui.state.BackupUiState
 import com.example.ui.theme.LocalPulseExtended
 import com.example.ui.theme.blueprintFor
 import com.example.ui.theme.resolveAccentColor
@@ -99,6 +107,7 @@ fun SettingsScreen(
   onAccentColorChange: (AccentColorOption) -> Unit,
   onNavigationSoundChange: (Boolean) -> Unit,
   onDragAndDropChange: (Boolean) -> Unit,
+  onRefreshRateChange: (AppRefreshRate) -> Unit,
   onExercisesHeaderImageChange: (String) -> Unit,
   onSuppliesHeaderImageChange: (String) -> Unit,
   onHeaderCircleSizeChange: (Int) -> Unit,
@@ -107,6 +116,29 @@ fun SettingsScreen(
   onProgressRingColorChange: (ProgressColorOption) -> Unit,
   onTaskFillLineStyleChange: (TaskFillLineStyle) -> Unit,
   onTaskFillLineColorChange: (ProgressColorOption) -> Unit,
+  onTaskFrameWidthChange: (Int) -> Unit,
+  onTaskFrameFillChange: (Boolean) -> Unit,
+  onTaskFrameColorChange: (ProgressColorOption) -> Unit,
+  onShowTopHeaderCircleChange: (Boolean) -> Unit,
+  onShowSummaryHeaderCardChange: (Boolean) -> Unit,
+  onShowTaskIconsChange: (Boolean) -> Unit,
+  onShowRepeatDaysBadgeChange: (Boolean) -> Unit,
+  onShowBottomFillLineChange: (Boolean) -> Unit,
+  onShowQuickDeleteOnCardsChange: (Boolean) -> Unit,
+  onNotificationDisplayModeChange: (NotificationDisplayMode) -> Unit,
+  onNotificationPositionChange: (NotificationScreenPosition) -> Unit,
+  onNotificationRingtoneModeChange: (NotificationRingtoneMode) -> Unit,
+  onCustomRingtonePicked: (String, String) -> Unit,
+  onPulsatingSoundChange: (Boolean) -> Unit,
+  onVibrationChange: (Boolean) -> Unit,
+  onTestForcedNotification: () -> Unit,
+  userEmail: String,
+  backupState: BackupUiState,
+  onAutoBackupChange: (Boolean) -> Unit,
+  onSaveAndBackupNow: (String, String) -> Unit,
+  onRestoreOwnGmailBackup: () -> Unit,
+  onRestoreWithSecretCode: (Boolean, String, String) -> Unit,
+  onSignOut: () -> Unit,
   onBrowseStyleGroup: () -> Unit,
   onBack: () -> Unit,
 ) {
@@ -243,6 +275,34 @@ fun SettingsScreen(
 
           Spacer(modifier = Modifier.height(14.dp))
 
+          // Notification Ringtones, Pulsating Sound & Forced Full-Screen / Positioned Alerts
+          SettingsNotificationSection(
+            customization = customization,
+            onNotificationDisplayModeChange = onNotificationDisplayModeChange,
+            onNotificationPositionChange = onNotificationPositionChange,
+            onNotificationRingtoneModeChange = onNotificationRingtoneModeChange,
+            onCustomRingtonePicked = onCustomRingtonePicked,
+            onPulsatingSoundChange = onPulsatingSoundChange,
+            onVibrationChange = onVibrationChange,
+            onTestForcedNotification = onTestForcedNotification,
+          )
+
+          Spacer(modifier = Modifier.height(14.dp))
+
+          // Automatic Cloud Backup & Gmail / Phone + Secret Code Recovery
+          SettingsCloudBackupSection(
+            customization = customization,
+            userEmail = userEmail,
+            backupState = backupState,
+            onAutoBackupChange = onAutoBackupChange,
+            onSaveAndBackupNow = onSaveAndBackupNow,
+            onRestoreOwnGmailBackup = onRestoreOwnGmailBackup,
+            onRestoreWithSecretCode = onRestoreWithSecretCode,
+            onSignOut = onSignOut,
+          )
+
+          Spacer(modifier = Modifier.height(14.dp))
+
           // Top Circle Images, Image Sizes, Progress Ring & Bottom Fill Line Controls
           SettingsSectionCard(title = strings.progressAndFillSectionTitle) {
             Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -306,7 +366,7 @@ fun SettingsScreen(
                 }
               }
 
-              // Task & Top Icon Shape selector (Circle, Irregular Circle, Squircle, Leaf, Rounded Box)
+              // Circle & Organic Circle Shape Selector (Circle, Irregular Circle, Organic Circle)
               Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
                   text = strings.taskIconShapeLabel,
@@ -314,9 +374,7 @@ fun SettingsScreen(
                   color = colors.onSurface,
                 )
                 Row(
-                  modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
+                  modifier = Modifier.fillMaxWidth(),
                   horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                   TaskIconShape.entries.forEach { shapeOption ->
@@ -324,7 +382,8 @@ fun SettingsScreen(
                     val previewShape = resolveTaskIconShape(shapeOption)
                     Column(
                       modifier = Modifier
-                        .defaultMinSize(minWidth = 82.dp, minHeight = 68.dp)
+                        .weight(1f)
+                        .defaultMinSize(minHeight = 72.dp)
                         .clip(RoundedCornerShape(14.dp))
                         .background(if (selected) colors.primary.copy(alpha = 0.16f) else colors.surfaceVariant)
                         .border(
@@ -336,14 +395,14 @@ fun SettingsScreen(
                           NavigationSoundPlayer.playToggle(customization.navigationSoundEnabled)
                           onTaskIconShapeChange(shapeOption)
                         }
-                        .padding(horizontal = 10.dp, vertical = 8.dp)
+                        .padding(horizontal = 6.dp, vertical = 8.dp)
                         .testTag("task_icon_shape_${shapeOption.name.lowercase()}"),
                       horizontalAlignment = Alignment.CenterHorizontally,
                       verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                       Box(
                         modifier = Modifier
-                          .size(28.dp)
+                          .size(30.dp)
                           .clip(previewShape)
                           .background(if (selected) colors.primary else extended.mutedText.copy(alpha = 0.25f))
                           .border(
@@ -501,6 +560,243 @@ fun SettingsScreen(
                     onTaskFillLineColorChange(it)
                   },
                 )
+              }
+            }
+          }
+
+          Spacer(modifier = Modifier.height(14.dp))
+
+          // Task Frame Thickness, Fill With Task, & Color Control
+          SettingsSectionCard(title = strings.taskFrameSectionTitle) {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+              var previewCompleted by remember { mutableStateOf(true) }
+              val previewFrameColor = resolveProgressColor(customization.taskFrameColor, colors.primary)
+              TaskFrameCardSurface(
+                isCompleted = previewCompleted,
+                isDragging = false,
+                frameWidthDp = customization.taskFrameWidthDp,
+                frameFillEnabled = customization.taskFrameFillEnabled,
+                frameColor = previewFrameColor,
+                cardShape = extended.cardShape,
+                shadowElevation = 2.dp,
+                tonalElevation = 1.dp,
+                onClick = { previewCompleted = !previewCompleted },
+                modifier = Modifier.testTag("settings_frame_live_preview"),
+              ) {
+                Row(
+                  modifier = Modifier.fillMaxWidth().padding(12.dp),
+                  verticalAlignment = Alignment.CenterVertically,
+                  horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                  Text(
+                    text = if (previewCompleted) "${strings.todayWorkoutsTitle} ✓" else strings.todayWorkoutsTitle,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = colors.onSurface,
+                  )
+                  Text(
+                    text = "${customization.taskFrameWidthDp} dp",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = previewFrameColor,
+                  )
+                }
+              }
+
+              Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Row(
+                  modifier = Modifier.fillMaxWidth(),
+                  horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                  Text(
+                    text = strings.taskFrameWidthLabel,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = colors.onSurface,
+                  )
+                  Text(
+                    text = "${customization.taskFrameWidthDp} dp",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = previewFrameColor,
+                  )
+                }
+                Slider(
+                  value = customization.taskFrameWidthDp.toFloat(),
+                  onValueChange = { onTaskFrameWidthChange(it.roundToInt()) },
+                  valueRange = 0f..5f,
+                  steps = 4,
+                  colors = SliderDefaults.colors(thumbColor = previewFrameColor, activeTrackColor = previewFrameColor),
+                  modifier = Modifier.testTag("task_frame_width_slider"),
+                )
+              }
+
+              Row(
+                modifier = Modifier
+                  .fillMaxWidth()
+                  .defaultMinSize(minHeight = 48.dp)
+                  .clip(extended.tileShape)
+                  .background(colors.surfaceVariant)
+                  .clickable {
+                    NavigationSoundPlayer.playToggle(customization.navigationSoundEnabled)
+                    onTaskFrameFillChange(!customization.taskFrameFillEnabled)
+                  }
+                  .padding(horizontal = 14.dp, vertical = 10.dp)
+                  .testTag("toggle_task_frame_fill"),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+              ) {
+                Column(modifier = Modifier.weight(1f)) {
+                  Text(
+                    text = strings.taskFrameFillLabel,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = colors.onSurface,
+                  )
+                  Text(
+                    text = strings.taskFrameFillDescription,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = extended.mutedText,
+                  )
+                }
+                Switch(
+                  checked = customization.taskFrameFillEnabled,
+                  onCheckedChange = {
+                    NavigationSoundPlayer.playToggle(customization.navigationSoundEnabled)
+                    onTaskFrameFillChange(it)
+                  },
+                  colors = SwitchDefaults.colors(checkedThumbColor = colors.onPrimary, checkedTrackColor = colors.primary),
+                )
+              }
+
+              Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                  text = strings.taskFrameColorLabel,
+                  style = MaterialTheme.typography.labelMedium,
+                  color = colors.onSurface,
+                )
+                ProgressColorSwatchRow(
+                  selected = customization.taskFrameColor,
+                  styleAccent = colors.primary,
+                  testTagPrefix = "frame_color",
+                  onSelect = {
+                    NavigationSoundPlayer.playToggle(customization.navigationSoundEnabled)
+                    onTaskFrameColorChange(it)
+                  },
+                )
+              }
+            }
+          }
+
+          Spacer(modifier = Modifier.height(14.dp))
+
+          // Page Element Show / Delete Controls
+          SettingsSectionCard(title = strings.pageControlsSectionTitle) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+              PageElementToggleRow(
+                label = strings.showTopCircleLabel,
+                checked = customization.showTopHeaderCircle,
+                soundEnabled = customization.navigationSoundEnabled,
+                testTag = "toggle_show_top_circle",
+                onCheckedChange = onShowTopHeaderCircleChange,
+              )
+              PageElementToggleRow(
+                label = strings.showSummaryBannerLabel,
+                checked = customization.showSummaryHeaderCard,
+                soundEnabled = customization.navigationSoundEnabled,
+                testTag = "toggle_show_summary_banner",
+                onCheckedChange = onShowSummaryHeaderCardChange,
+              )
+              PageElementToggleRow(
+                label = strings.showTaskIconsLabel,
+                checked = customization.showTaskIcons,
+                soundEnabled = customization.navigationSoundEnabled,
+                testTag = "toggle_show_task_icons",
+                onCheckedChange = onShowTaskIconsChange,
+              )
+              PageElementToggleRow(
+                label = strings.showRepeatDaysLabel,
+                checked = customization.showRepeatDaysBadge,
+                soundEnabled = customization.navigationSoundEnabled,
+                testTag = "toggle_show_repeat_days",
+                onCheckedChange = onShowRepeatDaysBadgeChange,
+              )
+              PageElementToggleRow(
+                label = strings.showBottomFillLineLabel,
+                checked = customization.showBottomFillLine,
+                soundEnabled = customization.navigationSoundEnabled,
+                testTag = "toggle_show_bottom_fill_line",
+                onCheckedChange = onShowBottomFillLineChange,
+              )
+              PageElementToggleRow(
+                label = strings.showQuickDeleteLabel,
+                checked = customization.showQuickDeleteOnCards,
+                soundEnabled = customization.navigationSoundEnabled,
+                testTag = "toggle_show_quick_delete",
+                onCheckedChange = onShowQuickDeleteOnCardsChange,
+              )
+            }
+          }
+
+          Spacer(modifier = Modifier.height(14.dp))
+
+          // Overall Speed & Display Refresh Rate (60 / 90 / 120 Hz)
+          SettingsSectionCard(title = strings.refreshRateSectionTitle) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+              Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+              ) {
+                Box(
+                  modifier = Modifier
+                    .size(36.dp)
+                    .clip(CircleShape)
+                    .background(colors.primary.copy(alpha = 0.16f)),
+                  contentAlignment = Alignment.Center,
+                ) {
+                  Icon(
+                    imageVector = Icons.Rounded.Speed,
+                    contentDescription = null,
+                    tint = colors.primary,
+                    modifier = Modifier.size(18.dp),
+                  )
+                }
+                Text(
+                  text = strings.refreshRateDescription,
+                  style = MaterialTheme.typography.bodySmall,
+                  color = extended.mutedText,
+                  modifier = Modifier.weight(1f),
+                )
+              }
+              Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+              ) {
+                AppRefreshRate.entries.forEach { rateOption ->
+                  val selected = customization.refreshRate == rateOption
+                  Box(
+                    modifier = Modifier
+                      .weight(1f)
+                      .defaultMinSize(minHeight = 46.dp)
+                      .clip(RoundedCornerShape(12.dp))
+                      .background(if (selected) colors.primary else colors.surfaceVariant)
+                      .border(
+                        width = 1.dp,
+                        color = if (selected) colors.primary else extended.subtleBorder,
+                        shape = RoundedCornerShape(12.dp),
+                      )
+                      .clickable {
+                        NavigationSoundPlayer.playToggle(customization.navigationSoundEnabled)
+                        onRefreshRateChange(rateOption)
+                      }
+                      .testTag("refresh_rate_${rateOption.hz}"),
+                    contentAlignment = Alignment.Center,
+                  ) {
+                    Text(
+                      text = rateOption.displayName(),
+                      style = MaterialTheme.typography.labelLarge,
+                      fontWeight = FontWeight.Bold,
+                      color = if (selected) colors.onPrimary else colors.onSurface,
+                    )
+                  }
+                }
               }
             }
           }
@@ -1028,6 +1324,59 @@ fun SettingsScreen(
         headerPickerTarget = null
       },
       onDismiss = { headerPickerTarget = null },
+    )
+  }
+}
+
+@Composable
+private fun PageElementToggleRow(
+  label: String,
+  checked: Boolean,
+  soundEnabled: Boolean,
+  testTag: String,
+  onCheckedChange: (Boolean) -> Unit,
+) {
+  val extended = LocalPulseExtended.current
+  val colors = MaterialTheme.colorScheme
+  Row(
+    modifier = Modifier
+      .fillMaxWidth()
+      .defaultMinSize(minHeight = 46.dp)
+      .clip(extended.tileShape)
+      .background(colors.surfaceVariant)
+      .clickable {
+        NavigationSoundPlayer.playToggle(soundEnabled)
+        onCheckedChange(!checked)
+      }
+      .padding(horizontal = 12.dp, vertical = 6.dp)
+      .testTag(testTag),
+    horizontalArrangement = Arrangement.SpaceBetween,
+    verticalAlignment = Alignment.CenterVertically,
+  ) {
+    Row(
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.spacedBy(8.dp),
+      modifier = Modifier.weight(1f),
+    ) {
+      Icon(
+        imageVector = Icons.Rounded.Tune,
+        contentDescription = null,
+        tint = if (checked) colors.primary else extended.mutedText,
+        modifier = Modifier.size(16.dp),
+      )
+      Text(
+        text = label,
+        style = MaterialTheme.typography.bodyMedium,
+        color = colors.onSurface,
+      )
+    }
+    Switch(
+      checked = checked,
+      onCheckedChange = {
+        NavigationSoundPlayer.playToggle(soundEnabled)
+        onCheckedChange(it)
+      },
+      colors = SwitchDefaults.colors(checkedThumbColor = colors.onPrimary, checkedTrackColor = colors.primary),
     )
   }
 }
